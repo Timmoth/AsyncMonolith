@@ -28,6 +28,7 @@ nav:
       - Consuming messages: guides/consuming-messages.md
       - Changing messages: guides/changing-messages.md
       - Opentelemetry: guides/opentelemetry.md
+      - Schema without EF migrations: guides/schema-without-migrations.md
       - Migrating to or from MassTransit / Hangfire: guides/migrating.md
 
   - Posts:
