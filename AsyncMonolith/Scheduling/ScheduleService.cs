@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using AsyncMonolith.Consumers;
 using AsyncMonolith.Utilities;
 using Cronos;
@@ -44,10 +46,13 @@ internal sealed class ScheduleService<T> : IScheduleService where T : DbContext
     /// <param name="tag">The optional tag for the scheduled message.</param>
     /// <returns>The ID of the scheduled message.</returns>
     public string Schedule<TPayload>(TPayload message, string cronExpression, string timeZone, string? tag = null)
+        where TPayload : IConsumerPayload =>
+        Add(message, cronExpression, timeZone, tag, _idGenerator.GenerateId());
+
+    private string Add<TPayload>(TPayload message, string cronExpression, string timeZone, string? tag, string id)
         where TPayload : IConsumerPayload
     {
         var payload = JsonSerializer.Serialize(message, _options.Value.SerializerOptions);
-        var id = _idGenerator.GenerateId();
 
         var expression = Cron.Parse(cronExpression);
 
@@ -81,7 +86,9 @@ internal sealed class ScheduleService<T> : IScheduleService where T : DbContext
         var existing = await set.Where(m => m.Tag == tag).OrderBy(m => m.Id).ToListAsync(cancellationToken);
         if (existing.Count == 0)
         {
-            return Schedule(message, cronExpression, timeZone, tag);
+            // The id comes from the tag, so instances that start together and each find no schedule insert the
+            // same primary key: one SaveChanges succeeds and the others fail, instead of each adding a schedule.
+            return Add(message, cronExpression, timeZone, tag, IdForTag(tag));
         }
 
         var schedule = existing[0];
@@ -95,6 +102,13 @@ internal sealed class ScheduleService<T> : IScheduleService where T : DbContext
 
         return schedule.Id;
     }
+
+    /// <summary>
+    ///     The id <see cref="EnsureSchedule{TPayload}" /> gives the schedule it creates for a tag. Hashed, so any tag
+    ///     fits the id column.
+    /// </summary>
+    internal static string IdForTag(string tag) =>
+        "tag:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(tag)));
 
     /// <summary>
     /// Deletes scheduled messages by tag.
