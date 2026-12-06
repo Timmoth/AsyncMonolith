@@ -34,12 +34,16 @@ public partial class SchemaFileTests
     [GeneratedRegex(@"CREATE TABLE\s+(\w+)\s*\((.*?)\n\);", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex CreateTable();
 
-    // A column definition: a name followed by a type. Constraint lines are skipped.
-    [GeneratedRegex(@"^\s*(?!CONSTRAINT\b|PRIMARY\b|UNIQUE\b|KEY\b)""?(\w+)""?\s+\w", RegexOptions.IgnoreCase)]
+    // A column definition: a name followed by a type, such as VARCHAR(255) or NVARCHAR(MAX). Constraint lines are
+    // skipped.
+    [GeneratedRegex(@"^\s*(?!CONSTRAINT\b|PRIMARY\b|UNIQUE\b|KEY\b)""?(\w+)""?\s+(\w+(?:\s*\([^)]*\))?)",
+        RegexOptions.IgnoreCase)]
     private static partial Regex Column();
 
-    /// <summary>Table name to (column name to nullable). Columns are nullable unless declared NOT NULL.</summary>
-    private static Dictionary<string, Dictionary<string, bool>> ParseTables(string sql) =>
+    private sealed record SchemaColumn(string Type, bool Nullable);
+
+    /// <summary>Table name to (column name to column). Columns are nullable unless declared NOT NULL.</summary>
+    private static Dictionary<string, Dictionary<string, SchemaColumn>> ParseTables(string sql) =>
         CreateTable().Matches(sql).ToDictionary(
             table => table.Groups[1].Value,
             table => table.Groups[2].Value.Split('\n')
@@ -47,7 +51,38 @@ public partial class SchemaFileTests
                 .Where(c => c.Match.Success)
                 .ToDictionary(
                     c => c.Match.Groups[1].Value,
-                    c => !c.Line.Contains("NOT NULL", StringComparison.OrdinalIgnoreCase)));
+                    c => new SchemaColumn(c.Match.Groups[2].Value,
+                        !c.Line.Contains("NOT NULL", StringComparison.OrdinalIgnoreCase))));
+
+    /// <summary>A model built with the EF provider each schema file is written for, without connecting.</summary>
+    private static TestDbContext ProviderContext(string file)
+    {
+        var builder = new DbContextOptionsBuilder<TestDbContext>();
+        return new TestDbContext(file switch
+        {
+            "asyncmonolith_postgresql.sql" => builder.UseNpgsql("Host=unused").Options,
+            "asyncmonolith_mssql.sql" => builder.UseSqlServer("Server=unused").Options,
+            _ => builder.UseMySQL("Server=unused").Options
+        });
+    }
+
+    /// <summary>The type each file must use for columns that hold unbounded text (payloads and errors).</summary>
+    private static string UnboundedTextType(string file) => file switch
+    {
+        "asyncmonolith_postgresql.sql" => "text",
+        "asyncmonolith_mssql.sql" => "NVARCHAR(MAX)",
+        // TEXT holds at most 64 KB on MySQL and MariaDB: larger payloads fail, or are silently truncated.
+        _ => "LONGTEXT"
+    };
+
+    /// <summary>Columns whose content has no natural size limit.</summary>
+    private static readonly string[] UnboundedColumns = ["payload", "last_error"];
+
+    private static string NormalizeInteger(string type) => type.ToUpperInvariant() switch
+    {
+        "INTEGER" => "INT",
+        var other => other
+    };
 
     [Theory]
     [MemberData(nameof(SchemaFiles))]
@@ -66,8 +101,55 @@ public partial class SchemaFileTests
             {
                 var column = property.GetColumnName();
                 tables[table].ShouldContainKey(column, $"{file} should have {table}.{column}");
-                tables[table][column].ShouldBe(property.IsNullable,
+                tables[table][column].Nullable.ShouldBe(property.IsNullable,
                     $"{file}: {table}.{column} nullability should match the model");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(SchemaFiles))]
+    public async Task Schema_file_creates_only_AsyncMonolith_tables(string file)
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await using var db = new TestDbContext(new DbContextOptionsBuilder<TestDbContext>().UseSqlite(connection).Options);
+        var modelTables = db.Model.GetEntityTypes().Select(e => e.GetTableName()).ToHashSet();
+        var tables = ParseTables(await File.ReadAllTextAsync(SchemaPath(file), TestContext.Current.CancellationToken));
+
+        tables.Keys.Where(t => !modelTables.Contains(t)).ShouldBeEmpty($"{file} should create only AsyncMonolith's tables");
+    }
+
+    [Theory]
+    [MemberData(nameof(SchemaFiles))]
+    public async Task Schema_file_column_types_hold_what_the_provider_would_store(string file)
+    {
+        await using var db = ProviderContext(file);
+        var tables = ParseTables(await File.ReadAllTextAsync(SchemaPath(file), TestContext.Current.CancellationToken));
+
+        foreach (var entity in db.Model.GetEntityTypes())
+        {
+            var table = entity.GetTableName()!;
+            foreach (var property in entity.GetProperties())
+            {
+                var column = property.GetColumnName();
+                var declared = tables[table][column].Type;
+
+                if (UnboundedColumns.Contains(column))
+                {
+                    declared.Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant()
+                        .ShouldBe(UnboundedTextType(file).ToUpperInvariant(),
+                            $"{file}: {table}.{column} must hold text of any size");
+                }
+                else if (property.ClrType != typeof(string))
+                {
+                    NormalizeInteger(declared).ShouldBe(NormalizeInteger(property.GetColumnType()),
+                        $"{file}: {table}.{column} type should match what the EF provider generates");
+                }
+                else if (file is "asyncmonolith_mysql.sql" or "asyncmonolith_mariadb.sql")
+                {
+                    declared.ToUpperInvariant().ShouldNotBe("TEXT",
+                        $"{file}: {table}.{column} must not be TEXT, which holds at most 64 KB");
+                }
             }
         }
     }
