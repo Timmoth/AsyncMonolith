@@ -83,7 +83,7 @@ internal sealed class ConsumerRegistry
     /// </summary>
     /// <param name="payloadType">The payload type.</param>
     /// <returns>The list of consumer names that can handle the specified payload type.</returns>
-    /// <exception cref="Exception">Thrown when no consumers are found for the specified payload type.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when no consumers are found for the specified payload type.</exception>
     public IReadOnlyList<string> ResolvePayloadConsumerTypes(string payloadType)
     {
         if (!PayloadConsumerDictionary.TryGetValue(payloadType, out var names))
@@ -99,7 +99,7 @@ internal sealed class ConsumerRegistry
     /// </summary>
     /// <param name="consumer">The consumer message.</param>
     /// <returns>The consumer type.</returns>
-    /// <exception cref="Exception">Thrown when the consumer type cannot be resolved.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the consumer type cannot be resolved.</exception>
     public Type ResolveConsumerType(ConsumerMessage consumer)
     {
         if (!ConsumerTypeDictionary.TryGetValue(consumer.ConsumerType, out var type))
@@ -115,7 +115,6 @@ internal sealed class ConsumerRegistry
     /// </summary>
     /// <param name="consumer">The consumer message.</param>
     /// <returns>The consumer timeout.</returns>
-    /// <exception cref="Exception">Thrown when the consumer type cannot be resolved.</exception>
     public int ResolveConsumerTimeout(ConsumerMessage consumer)
     {
         if (ConsumerTimeoutDictionary.TryGetValue(consumer.ConsumerType, out var timeout))
@@ -131,7 +130,6 @@ internal sealed class ConsumerRegistry
     /// </summary>
     /// <param name="consumer">The consumer message.</param>
     /// <returns>The consumer max attempts.</returns>
-    /// <exception cref="Exception">Thrown when the consumer type cannot be resolved.</exception>
     public int ResolveConsumerMaxAttempts(ConsumerMessage consumer)
     {
         if (ConsumerAttemptsDictionary.TryGetValue(consumer.ConsumerType, out var attempts))
@@ -147,7 +145,6 @@ internal sealed class ConsumerRegistry
     /// </summary>
     /// <param name="consumerType">The consumer type message.</param>
     /// <returns>The consumer max attempts.</returns>
-    /// <exception cref="Exception">Thrown when the consumer type cannot be resolved.</exception>
     public int ResolveConsumerRailId(string consumerType)
     {
         return ConsumerRailIdDictionary.GetValueOrDefault(consumerType, 0);
@@ -158,7 +155,6 @@ internal sealed class ConsumerRegistry
     /// </summary>
     /// <param name="consumerTypes">The consumer type message.</param>
     /// <returns>The consumer max attempts.</returns>
-    /// <exception cref="Exception">Thrown when the consumer type cannot be resolved.</exception>
     public List<int> ResolveConsumerRailIds(IEnumerable<string> consumerTypes)
     {
         var railIds = new List<int>();
@@ -185,7 +181,6 @@ internal sealed class ConsumerRegistry
     /// </summary>
     /// <param name="consumerType">The consumer type name.</param>
     /// <returns>The consumer timeout.</returns>
-    /// <exception cref="Exception">Thrown when the consumer type cannot be resolved.</exception>
     public int ResolveConsumerTimeout(string consumerType)
     {
         if (ConsumerTimeoutDictionary.TryGetValue(consumerType, out var timeout))
