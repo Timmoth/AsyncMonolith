@@ -31,7 +31,7 @@ AsyncMonolith publishes metrics on the `async_monolith` meter (`AsyncMonolithIns
 | `async_monolith.messages.consumed` | messages | `consumer_type` | Messages consumed successfully |
 | `async_monolith.messages.failed` | messages | `consumer_type` | Failed attempts (including the last one before poisoning) |
 | `async_monolith.messages.poisoned` | messages | `consumer_type` | Messages moved to `poisoned_messages` |
-| `async_monolith.consume.duration` | s | `consumer_type`, `outcome` | How long consumers took (`consumed`, `retrying`, `poisoned`) |
+| `async_monolith.consume.duration` | s | `consumer_type`, `outcome` | How long consumers took (`consumed`, `retrying`, `poisoned`, `leaselost`, `released`) |
 | `async_monolith.messages.lag` | s | `consumer_type` | Time between a message becoming due and being claimed |
 | `async_monolith.schedules.fired` | occurrences | `payload_type` | Schedule occurrences that produced a message |
 
