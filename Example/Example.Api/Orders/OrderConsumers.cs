@@ -113,6 +113,7 @@ public sealed class SendDailySalesSummary(
             .Where(o => o.Status == OrderStatus.Paid && o.PaidAt >= since)
             .Select(o => o.Total)
             .ToListAsync(cancellationToken);
-        logger.DailySales(paid.Count, paid.Sum());
+        var total = paid.Sum();
+        logger.DailySales(paid.Count, total);
     }
 }
