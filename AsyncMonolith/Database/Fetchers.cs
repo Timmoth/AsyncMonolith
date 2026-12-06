@@ -27,7 +27,7 @@ internal sealed class ConsumerMessageFetcher(IOptions<AsyncMonolithOptions> opti
 
     // Oracle uppercases unquoted identifiers, and EF creates the columns quoted and lower case.
     private const string Oracle =
-        "SELECT * FROM {table} WHERE \"available_after\" <= {0} AND \"rail_id\" = {1} ORDER BY \"created_at\", \"id\"";
+        "SELECT * FROM {table} WHERE \"available_after\" <= {0} AND \"rail_id\" = {1} ORDER BY \"available_after\", \"id\"";
 
     public Task<List<ConsumerMessage>> Fetch(DbSet<ConsumerMessage> consumerSet, long currentTime, int railId,
         CancellationToken cancellationToken = default)
