@@ -9,7 +9,7 @@ public sealed class ConsumerAttemptsAttribute : Attribute
     /// <summary>
     /// Initializes a new instance of the <see cref="ConsumerAttemptsAttribute"/> class with the specified duration.
     /// </summary>
-    /// <param name="attempts">The number of attempts before a message is placed in the poisoned table.</param>
+    /// <param name="attempts">The number of attempts before a message is placed in the poisoned table, at least 1.</param>
     public ConsumerAttemptsAttribute(int attempts)
     {
         Attempts = attempts;
