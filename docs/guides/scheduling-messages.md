@@ -25,4 +25,18 @@ await scheduleService.EnsureSchedule(new CleanupExpiredSessions(), "0 0 3 * * *"
 await dbContext.SaveChangesAsync();
 ```
 
+If several instances start at the same time and none finds the schedule, each one creates it with the same id (derived from the tag), so only the first `SaveChangesAsync` succeeds. The others throw a `DbUpdateException` for the duplicate key. The schedule exists either way, so you can ignore that exception, or call `EnsureSchedule` again in a new scope:
+
+```csharp
+try
+{
+    await scheduleService.EnsureSchedule(new CleanupExpiredSessions(), "0 0 3 * * *", "Europe/London", tag: "cleanup-sessions");
+    await dbContext.SaveChangesAsync();
+}
+catch (DbUpdateException)
+{
+    // Another instance created the schedule at the same time.
+}
+```
+
 Occurrences missed while the app was not running are not caught up: the schedule fires once and moves to its next occurrence.

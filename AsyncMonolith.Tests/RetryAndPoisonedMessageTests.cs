@@ -180,6 +180,93 @@ public class RetryAndPoisonedMessageTests
         (await host.ConsumerMessages()).Count.ShouldBe(3);
     }
 
+    private static async Task Poison(SqliteTestHost host)
+    {
+        while (await host.ConsumerProcessor.ProcessBatch(Ct) > 0 || (await host.ConsumerMessages()).Count > 0)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task Retry_deletes_a_poisoned_message_superseded_by_a_pending_one_with_the_same_key()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
+        await host.Produce(new ExceptionConsumerMessage { Name = "first" }, deduplicationKey: "order-42");
+        await Poison(host);
+        var poisoned = (await host.PoisonedMessages()).ShouldHaveSingleItem();
+
+        // Produced again after it was poisoned: the deduplication check only looks at pending messages.
+        await host.Produce(new ExceptionConsumerMessage { Name = "second" }, deduplicationKey: "order-42",
+            delay: TimeSpan.FromMinutes(5));
+        var pending = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+
+        (await UseAsync(host, s => s.Retry(poisoned.Id, Ct))).ShouldBeTrue();
+
+        (await host.PoisonedMessages()).ShouldBeEmpty();
+        (await host.ConsumerMessages()).ShouldHaveSingleItem().Id.ShouldBe(pending.Id);
+    }
+
+    [Fact]
+    public async Task RetryAll_requeues_the_others_when_one_is_superseded()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
+        await host.Produce(new ExceptionConsumerMessage { Name = "keyed" }, deduplicationKey: "order-42");
+        await host.Produce(new ExceptionConsumerMessage { Name = "a" });
+        await host.Produce(new ExceptionConsumerMessage { Name = "b" });
+        await Poison(host);
+        (await host.PoisonedMessages()).Count.ShouldBe(3);
+
+        await host.Produce(new ExceptionConsumerMessage { Name = "keyed again" }, deduplicationKey: "order-42",
+            delay: TimeSpan.FromMinutes(5));
+
+        (await UseAsync(host, s => s.RetryAll(Ct))).ShouldBe(2);
+
+        (await host.PoisonedMessages()).ShouldBeEmpty();
+        var queued = await host.ConsumerMessages();
+        queued.Count.ShouldBe(3);
+        queued.Count(m => m.DeduplicationKey == "order-42").ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task RetryAll_keeps_the_newest_of_several_poisoned_messages_with_the_same_key()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
+        await host.Produce(new ExceptionConsumerMessage { Name = "old" }, deduplicationKey: "order-42");
+        await Poison(host);
+        host.Time.Advance(TimeSpan.FromMinutes(1));
+        await host.Produce(new ExceptionConsumerMessage { Name = "new" }, deduplicationKey: "order-42");
+        await Poison(host);
+        var newest = (await host.PoisonedMessages()).MaxBy(m => m.CreatedAt)!;
+
+        (await UseAsync(host, s => s.RetryAll(Ct))).ShouldBe(1);
+
+        (await host.PoisonedMessages()).ShouldBeEmpty();
+        (await host.ConsumerMessages()).ShouldHaveSingleItem().Id.ShouldBe(newest.Id);
+    }
+
+    [Fact]
+    public async Task RetryAll_works_through_more_than_one_batch()
+    {
+        var count = PoisonedMessageService<TestDbContext>.RetryBatchSize + 3;
+        await using var host = await SqliteTestHost.Create(s =>
+        {
+            s.MaxAttempts = 1;
+            s.BatchSize = 100;
+        });
+        for (var i = 0; i < count; i++)
+        {
+            await host.Produce(new ExceptionConsumerMessage { Name = $"boom{i}" });
+        }
+
+        await Poison(host);
+        (await host.PoisonedMessages()).Count.ShouldBe(count);
+
+        (await UseAsync(host, s => s.RetryAll(Ct))).ShouldBe(count);
+
+        (await host.PoisonedMessages()).ShouldBeEmpty();
+        (await host.ConsumerMessages()).Count.ShouldBe(count);
+    }
+
     [Fact]
     public async Task Delete_removes_a_poisoned_message()
     {

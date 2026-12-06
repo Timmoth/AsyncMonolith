@@ -31,6 +31,7 @@ public sealed class HostedProcessingTests : IAsyncLifetime
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<TestConsumerInvocations>();
         builder.Services.AddSingleton<ConcurrencyProbe>();
+        builder.Services.AddSingleton<ConsumerHook>();
         builder.Services.AddSingleton<ContextRecorder>();
         builder.Services.AddAsyncMonolith<TestDbContext>(s =>
         {

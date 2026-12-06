@@ -7,12 +7,12 @@ CREATE TABLE consumer_messages (
     attempts INT NOT NULL,
     consumer_type VARCHAR(255) NOT NULL,
     payload_type VARCHAR(255) NOT NULL,
-    payload TEXT NOT NULL,
+    payload LONGTEXT NOT NULL,
     insert_id VARCHAR(255) NOT NULL,
     trace_id VARCHAR(255) NULL,
     span_id VARCHAR(255) NULL,
     rail_id INT NOT NULL DEFAULT 0,
-    last_error TEXT NULL,
+    last_error LONGTEXT NULL,
     PRIMARY KEY (id)
 );
 
@@ -23,12 +23,12 @@ CREATE TABLE poisoned_messages (
     attempts INT NOT NULL,
     consumer_type VARCHAR(255) NOT NULL,
     payload_type VARCHAR(255) NOT NULL,
-    payload TEXT NOT NULL,
+    payload LONGTEXT NOT NULL,
     insert_id VARCHAR(255) NOT NULL,
     trace_id VARCHAR(255) NULL,
     span_id VARCHAR(255) NULL,
     rail_id INT NOT NULL DEFAULT 0,
-    last_error TEXT NULL,
+    last_error LONGTEXT NULL,
     PRIMARY KEY (id)
 );
 
@@ -39,14 +39,8 @@ CREATE TABLE scheduled_messages (
     chron_expression VARCHAR(255) NOT NULL,
     chron_timezone VARCHAR(255) NOT NULL,
     payload_type VARCHAR(255) NOT NULL,
-    payload TEXT NOT NULL,
+    payload LONGTEXT NOT NULL,
     PRIMARY KEY (id)
-);
-
-CREATE TABLE submitted_values (
-    Id INT AUTO_INCREMENT,
-    value DOUBLE NOT NULL,
-    PRIMARY KEY (Id)
 );
 
 CREATE UNIQUE INDEX IX_consumer_messages_insert_id_consumer_type ON consumer_messages (insert_id, consumer_type);

@@ -27,6 +27,19 @@ internal static partial class AsyncMonolithLog
         Message = "Consumer '{ConsumerType}' ignored cancellation after its {TimeoutSeconds} second timeout and was abandoned. Consumers must honour their CancellationToken.")]
     public static partial void ConsumerAbandoned(this ILogger logger, string consumerType, int timeoutSeconds);
 
+    [LoggerMessage(EventId = 9, Level = LogLevel.Error,
+        Message = "Message '{MessageId}' for consumer '{ConsumerType}' used all {Attempts} attempts without an outcome being recorded (the processor stopped or crashed, or the outcome couldn't be saved). Moving it to the poisoned messages.")]
+    public static partial void ConsumerMessageNeverCompleted(this ILogger logger, string consumerType,
+        string messageId, int attempts);
+
+    [LoggerMessage(EventId = 10, Level = LogLevel.Information,
+        Message = "Released message '{MessageId}' for consumer '{ConsumerType}' while stopping; its attempt is not counted.")]
+    public static partial void ConsumerMessageReleased(this ILogger logger, string consumerType, string messageId);
+
+    [LoggerMessage(EventId = 11, Level = LogLevel.Warning,
+        Message = "Lost the lease on message '{MessageId}' for consumer '{ConsumerType}': another processor claimed it after the lease expired, so it may have run twice. Check that the consumer finishes within its timeout and that every app instance's clock is synchronised (for example with NTP).")]
+    public static partial void LeaseLost(this ILogger logger, string consumerType, string messageId);
+
     [LoggerMessage(EventId = 6, Level = LogLevel.Error,
         Message = "Schedule '{ScheduleId}' (tag '{Tag}') can't be evaluated and will be checked again in an hour.")]
     public static partial void ScheduleInvalid(this ILogger logger, Exception exception, string scheduleId,

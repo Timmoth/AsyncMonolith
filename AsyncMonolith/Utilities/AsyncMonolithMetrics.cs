@@ -11,7 +11,10 @@ internal enum MessageOutcome
     Poisoned,
 
     /// <summary>The lease had expired and another processor had claimed the message, so nothing was recorded.</summary>
-    LeaseLost
+    LeaseLost,
+
+    /// <summary>The processor was stopping, so the message was given back without counting the attempt.</summary>
+    Released
 }
 
 /// <summary>
@@ -41,6 +44,8 @@ internal sealed class AsyncMonolithMetrics : IDisposable
             "How long a message waited between becoming due and being claimed.");
         SchedulesFired = Meter.CreateCounter<long>("async_monolith.schedules.fired", "{occurrence}",
             "Schedule occurrences that produced a message.");
+        AbandonedRunning = Meter.CreateUpDownCounter<long>("async_monolith.consumers.abandoned", "{consumer}",
+            "Consumers abandoned after their timeout that are still running.");
     }
 
     public Meter Meter { get; }
@@ -51,6 +56,7 @@ internal sealed class AsyncMonolithMetrics : IDisposable
     public Histogram<double> ConsumeDuration { get; }
     public Histogram<double> Lag { get; }
     public Counter<long> SchedulesFired { get; }
+    public UpDownCounter<long> AbandonedRunning { get; }
 
     public void RecordOutcome(string consumerType, MessageOutcome outcome, TimeSpan duration)
     {
@@ -68,6 +74,7 @@ internal sealed class AsyncMonolithMetrics : IDisposable
                 Poisoned.Add(1, consumer);
                 break;
             case MessageOutcome.LeaseLost:
+            case MessageOutcome.Released:
                 break;
         }
 

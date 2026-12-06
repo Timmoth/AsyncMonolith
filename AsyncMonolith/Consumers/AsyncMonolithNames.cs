@@ -15,6 +15,7 @@ public sealed class ConsumerPayloadNameAttribute : Attribute
 {
     /// <summary>Initializes a new instance of the <see cref="ConsumerPayloadNameAttribute" /> class.</summary>
     /// <param name="name">The stored name. Must not be empty or whitespace.</param>
+    /// <exception cref="ArgumentException"><paramref name="name" /> is null, empty or whitespace.</exception>
     public ConsumerPayloadNameAttribute(string name)
     {
         Name = AsyncMonolithNames.Validate(name);
@@ -32,6 +33,7 @@ public sealed class ConsumerNameAttribute : Attribute
 {
     /// <summary>Initializes a new instance of the <see cref="ConsumerNameAttribute" /> class.</summary>
     /// <param name="name">The stored name. Must not be empty or whitespace.</param>
+    /// <exception cref="ArgumentException"><paramref name="name" /> is null, empty or whitespace.</exception>
     public ConsumerNameAttribute(string name)
     {
         Name = AsyncMonolithNames.Validate(name);
