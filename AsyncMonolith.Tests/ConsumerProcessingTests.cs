@@ -1,6 +1,7 @@
 using AsyncMonolith.Consumers;
 using AsyncMonolith.Tests.Infra;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace AsyncMonolith.Tests;
@@ -152,19 +153,35 @@ public class ConsumerProcessingTests
     [Fact]
     public async Task A_consumer_that_ignores_cancellation_is_abandoned_after_its_timeout()
     {
-        await using var host = await SqliteTestHost.Create();
+        await using var host = await SqliteTestHost.Create(fileDatabase: true);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Ignores its token until released.
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = _ => release.Task;
         await host.Produce(new StubbornMessage());
         await host.Produce(new SingleConsumerMessage { Name = "after" });
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(1);
 
-        // 1 second timeout + 2 second grace, not the consumer's 20 seconds
+        // 1 second timeout + 2 second grace, and the rest of the batch isn't held up.
         stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
         host.Invocations.GetInvocationCount(nameof(SingleConsumer)).ShouldBe(1);
+
+        // While it is still running, the message stays leased, so no retry can start alongside it.
+        var leased = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        leased.Attempts.ShouldBe(1);
+        leased.AvailableAfter.ShouldBeGreaterThan(host.Now);
+        leased.LastError.ShouldBeNull();
+
+        release.SetResult();
+        await host.ConsumerProcessor.WaitForAbandoned().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        // Its scope was still alive when it carried on, and only now is the failure recorded.
+        host.Invocations.GetInvocationCount($"{nameof(StubbornConsumer)}:scope still usable").ShouldBe(1);
         var stubborn = (await host.ConsumerMessages()).ShouldHaveSingleItem();
         stubborn.Attempts.ShouldBe(1);
         stubborn.LastError.ShouldBe("Timed out after 1 seconds and did not stop when cancelled.");
+        stubborn.AvailableAfter.ShouldBe(host.Now + 10);
     }
 
     [Fact]
@@ -325,6 +342,168 @@ public class ConsumerProcessingTests
         (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(2);
 
         host.Services.GetRequiredService<ConcurrencyProbe>().Max.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Sequential_messages_are_leased_long_enough_to_wait_behind_the_ones_before_them()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.DefaultConsumerTimeout = TimeSpan.FromSeconds(10));
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            await host.Produce(new SequentialHookMessage { Name = name });
+            host.Time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        var claimed = await host.ConsumerProcessor.ClaimBatch(Ct);
+
+        // Each waits for the one before it to time out (10 s) and be abandoned (2 s), then has its own lease.
+        claimed.Select(c => c.Message.AvailableAfter - host.Now).ShouldBe([40, 52, 64]);
+    }
+
+    [Fact]
+    public async Task A_sequential_message_lease_is_renewed_when_it_starts()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.DefaultConsumerTimeout = TimeSpan.FromSeconds(10),
+            fileDatabase: true);
+        await host.Produce(new SequentialHookMessage { Name = "slow" });
+        host.Time.Advance(TimeSpan.FromSeconds(1));
+        await host.Produce(new SequentialHookMessage { Name = "next" });
+        long? leaseWhileRunning = null;
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async name =>
+        {
+            if (name == "slow")
+            {
+                // Longer than the next message's original lease (52 s).
+                host.Time.Advance(TimeSpan.FromSeconds(60));
+            }
+            else
+            {
+                leaseWhileRunning = (await host.ConsumerMessages()).ShouldHaveSingleItem().AvailableAfter;
+            }
+        };
+
+        (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(2);
+
+        leaseWhileRunning.ShouldBe(host.Now + 40);
+        (await host.ConsumerMessages()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_sequential_message_claimed_elsewhere_while_it_waited_is_not_run_again()
+    {
+        await using var host = await SqliteTestHost.Create(fileDatabase: true);
+        await host.Produce(new SequentialHookMessage { Name = "slow" });
+        host.Time.Advance(TimeSpan.FromSeconds(1));
+        await host.Produce(new SequentialHookMessage { Name = "next" });
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async name =>
+        {
+            if (name == "slow")
+            {
+                // Another instance claims the next message (its lease ran out while this one was slow).
+                await host.Change(db =>
+                {
+                    var next = db.ConsumerMessages.Single(m => m.Payload.Contains("next"));
+                    next.Attempts++;
+                    next.AvailableAfter += 1000;
+                });
+            }
+        };
+
+        var logs = new CapturingLoggerProvider();
+        host.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+
+        (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(1);
+
+        host.Invocations.GetInvocationCount($"{nameof(SequentialHookConsumer)}:slow").ShouldBe(1);
+        host.Invocations.GetInvocationCount($"{nameof(SequentialHookConsumer)}:next").ShouldBe(0);
+        logs.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.StartsWith("Lost the lease on message",
+            StringComparison.Ordinal));
+        (await host.ConsumerMessages()).ShouldHaveSingleItem().Payload.ShouldContain("next");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stopping_waits_for_running_consumers_and_records_what_they_finish(bool sequential)
+    {
+        await using var host = await SqliteTestHost.Create(fileDatabase: true);
+        if (sequential)
+        {
+            await host.Produce(new SequentialHookMessage { Name = "running" });
+        }
+        else
+        {
+            await host.Produce(new ParallelHookMessage { Name = "running" });
+        }
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async _ =>
+        {
+            started.SetResult();
+            // Finishes its work shortly after shutdown begins, without checking its token.
+            await finish.Task;
+        };
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var batch = host.ConsumerProcessor.ProcessBatch(stopping.Token);
+        await started.Task.WaitAsync(Ct);
+        await stopping.CancelAsync();
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Ct);
+
+        batch.IsCompleted.ShouldBeFalse("the batch must wait for its running consumer");
+        finish.SetResult();
+        (await batch.WaitAsync(TimeSpan.FromSeconds(10), Ct)).ShouldBe(1);
+        (await host.ConsumerMessages()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Stopping_releases_in_flight_messages_without_counting_the_attempt()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1, fileDatabase: true);
+        await host.Produce(new ParallelHookMessage { Name = "in flight" });
+        var dueAt = (await host.ConsumerMessages()).Single().AvailableAfter;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async _ =>
+        {
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, stopping.Token);
+        };
+
+        var batch = host.ConsumerProcessor.ProcessBatch(stopping.Token);
+        await started.Task.WaitAsync(Ct);
+        await stopping.CancelAsync();
+
+        (await batch.WaitAsync(TimeSpan.FromSeconds(10), Ct)).ShouldBe(0);
+        (await host.PoisonedMessages()).ShouldBeEmpty();
+        var released = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        released.Attempts.ShouldBe(0);
+        released.AvailableAfter.ShouldBe(dueAt);
+        released.LastError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Stopping_releases_the_rest_of_a_sequential_group_without_running_it()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1, fileDatabase: true);
+        await host.Produce(new SequentialHookMessage { Name = "first" });
+        host.Time.Advance(TimeSpan.FromSeconds(1));
+        await host.Produce(new SequentialHookMessage { Name = "second" });
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async _ =>
+        {
+            // The app starts stopping while the first message runs; this consumer finishes its work anyway.
+            await stopping.CancelAsync();
+        };
+
+        (await host.ConsumerProcessor.ProcessBatch(stopping.Token)).ShouldBe(1);
+
+        host.Invocations.GetInvocationCount($"{nameof(SequentialHookConsumer)}:second").ShouldBe(0);
+        (await host.PoisonedMessages()).ShouldBeEmpty();
+        var released = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        released.Payload.ShouldContain("second");
+        released.Attempts.ShouldBe(0);
     }
 
     [Fact]

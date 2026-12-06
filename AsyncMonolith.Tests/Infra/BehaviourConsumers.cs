@@ -42,15 +42,42 @@ public class MixedFailureConsumer(TestConsumerInvocations invocations) : IConsum
 }
 
 /// <summary>Non-positive attribute values fall back to the configured defaults.</summary>
-public class InvalidAttributesMessage : IConsumerPayload
+// The consumers below have invalid attribute values, so registering them fails at startup. They are generic type
+// definitions, which assembly scanning skips, so they don't break every registry built from this assembly. Tests
+// close them (for example InvalidTimeoutConsumer<int>) and register them explicitly.
+[ConsumerTimeout(0)]
+public class ZeroTimeoutConsumer<TMarker> : IConsumer<SingleConsumerMessage>
 {
+    public Task Consume(SingleConsumerMessage payload, ConsumeContext context, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
 }
 
-[ConsumerTimeout(0)]
-[ConsumerAttempts(-1)]
-public class InvalidAttributesConsumer : IConsumer<InvalidAttributesMessage>
+[ConsumerTimeout(3601)]
+public class LongTimeoutConsumer<TMarker> : IConsumer<SingleConsumerMessage>
 {
-    public Task Consume(InvalidAttributesMessage payload, ConsumeContext context, CancellationToken cancellationToken) =>
+    public Task Consume(SingleConsumerMessage payload, ConsumeContext context, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+}
+
+[ConsumerAttempts(0)]
+public class ZeroAttemptsConsumer<TMarker> : IConsumer<SingleConsumerMessage>
+{
+    public Task Consume(SingleConsumerMessage payload, ConsumeContext context, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+}
+
+[ConsumerRailId(-1)]
+public class NegativeRailConsumer<TMarker> : IConsumer<SingleConsumerMessage>
+{
+    public Task Consume(SingleConsumerMessage payload, ConsumeContext context, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+}
+
+[ConsumerTimeout(3600)]
+[ConsumerAttempts(1)]
+public class BoundaryAttributesConsumer<TMarker> : IConsumer<SingleConsumerMessage>
+{
+    public Task Consume(SingleConsumerMessage payload, ConsumeContext context, CancellationToken cancellationToken) =>
         Task.CompletedTask;
 }
 
@@ -103,4 +130,49 @@ public class SequentialProbeConsumer(ConcurrencyProbe probe) : IConsumer<Sequent
 {
     public Task Consume(SequentialProbeMessage payload, ConsumeContext context, CancellationToken cancellationToken) =>
         probe.Enter(2, cancellationToken);
+}
+
+/// <summary>A callback the hook consumers run, so a test can act while a batch is mid-way.</summary>
+public sealed class ConsumerHook
+{
+    public Func<string, Task>? OnConsume { get; set; }
+}
+
+public class SequentialHookMessage : IConsumerPayload
+{
+    [JsonPropertyName("name")] public required string Name { get; set; }
+}
+
+[ConsumerExecutionMode(ConsumerExecutionMode.Sequential)]
+public class SequentialHookConsumer(ConsumerHook hook, TestConsumerInvocations invocations)
+    : IConsumer<SequentialHookMessage>
+{
+    public async Task Consume(SequentialHookMessage payload, ConsumeContext context,
+        CancellationToken cancellationToken)
+    {
+        invocations.Increment($"{nameof(SequentialHookConsumer)}:{payload.Name}");
+        if (hook.OnConsume is { } onConsume)
+        {
+            await onConsume(payload.Name);
+        }
+    }
+}
+
+public class ParallelHookMessage : IConsumerPayload
+{
+    [JsonPropertyName("name")] public required string Name { get; set; }
+}
+
+[ConsumerExecutionMode(ConsumerExecutionMode.Parallel)]
+public class ParallelHookConsumer(ConsumerHook hook, TestConsumerInvocations invocations)
+    : IConsumer<ParallelHookMessage>
+{
+    public async Task Consume(ParallelHookMessage payload, ConsumeContext context, CancellationToken cancellationToken)
+    {
+        invocations.Increment($"{nameof(ParallelHookConsumer)}:{payload.Name}");
+        if (hook.OnConsume is { } onConsume)
+        {
+            await onConsume(payload.Name);
+        }
+    }
 }

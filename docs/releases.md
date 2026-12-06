@@ -12,7 +12,7 @@ Make sure to check this table before updating the nuget package in your solution
 | 8.0.0   | Use Producer & Schedule service interfaces | No                 |
 | 1.0.9   | Initial                                    | Yes                |
 
-***If you're not using ef migrations check out the sql to configure your database [here](https://github.com/Timmoth/AsyncMonolith/tree/main/Schemas)***
+***If you're not using EF migrations, see [Managing the schema without EF migrations](guides/schema-without-migrations.md), which includes the SQL to upgrade to 11.0.0.***
 
 
 ## 11.0.0

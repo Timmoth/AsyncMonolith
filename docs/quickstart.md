@@ -35,7 +35,7 @@ Setup your DbContext
     }
 ```
 
-***If you're not using ef migrations check out the sql to configure your database [here](https://github.com/Timmoth/AsyncMonolith/tree/main/Schemas)***
+***If you're not using EF migrations, see [Managing the schema without EF migrations](guides/schema-without-migrations.md) for the SQL scripts and how to upgrade them.***
 
 Register your dependencies and configure settings
 

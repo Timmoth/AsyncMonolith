@@ -48,6 +48,7 @@ public class LoadTests
                 builder.Services.AddSingleton(recorder);
                 builder.Services.AddSingleton<TestConsumerInvocations>();
                 builder.Services.AddSingleton<ConcurrencyProbe>();
+                builder.Services.AddSingleton<ConsumerHook>();
                 builder.Services.AddSingleton<ContextRecorder>();
                 builder.Services.AddSingleton<SerializationRecorder>();
                 AddAsyncMonolith(builder.Services);

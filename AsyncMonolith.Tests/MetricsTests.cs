@@ -122,4 +122,22 @@ public sealed class MetricsTests
         meter.Name.ShouldBe(AsyncMonolithInstrumentation.MeterName);
         meter.Scope.ShouldBe(provider.GetRequiredService<IMeterFactory>());
     }
+
+    [Fact]
+    public async Task Abandoned_consumers_still_running_are_counted_until_they_finish()
+    {
+        await using var host = await SqliteTestHost.Create(fileDatabase: true);
+        using var recorder = Listen(host);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = _ => release.Task;
+        await host.Produce(new StubbornMessage());
+
+        await host.ConsumerProcessor.ProcessBatch(Ct);
+        recorder.Sum("async_monolith.consumers.abandoned").ShouldBe(1);
+
+        release.SetResult();
+        await host.ConsumerProcessor.WaitForAbandoned().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        recorder.Sum("async_monolith.consumers.abandoned").ShouldBe(0);
+        recorder.Sum("async_monolith.messages.failed").ShouldBe(1);
+    }
 }

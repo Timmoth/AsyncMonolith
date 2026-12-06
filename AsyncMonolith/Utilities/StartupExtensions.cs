@@ -46,6 +46,7 @@ public static class StartupExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Sets options and the assemblies to scan for consumers.</param>
     /// <returns>A builder to bind configuration or add more consumer assemblies.</returns>
+    /// <exception cref="InvalidOperationException">AsyncMonolith has already been registered.</exception>
     public static AsyncMonolithBuilder AddAsyncMonolith<T>(this IServiceCollection services,
         Action<AsyncMonolithOptions>? configure = null) where T : DbContext
     {
@@ -168,7 +169,13 @@ public static class StartupExtensions
                          ConsumerInvoker.PayloadTypeOf(t) is not null);
 
     internal static ConsumerRegistry BuildConsumerRegistry(IEnumerable<Assembly> assemblies,
-        AsyncMonolithOptions settings)
+        AsyncMonolithOptions settings) =>
+        BuildConsumerRegistry(assemblies.SelectMany(x => x.GetTypes()).ToArray(), settings);
+
+    /// <summary>The largest timeout a consumer can declare with <see cref="ConsumerTimeoutAttribute" />.</summary>
+    internal const int MaxConsumerTimeoutSeconds = 3600;
+
+    internal static ConsumerRegistry BuildConsumerRegistry(Type[] typesToScan, AsyncMonolithOptions settings)
     {
         var consumerServiceDictionary = new Dictionary<string, Type>();
         var payloadConsumerDictionary = new Dictionary<string, List<string>>();
@@ -178,24 +185,22 @@ public static class StartupExtensions
         var payloadTypeDictionary = new Dictionary<string, Type>();
 
         var consumerRailIdDictionary = new Dictionary<string, int>();
-        
-        var typesToScan = assemblies.SelectMany(x => x.GetTypes()).ToArray();
 
         foreach (var consumerType in FindConsumerTypes(typesToScan))
         {
             var consumerName = AsyncMonolithNames.ForConsumer(consumerType);
 
-            var defaultTimeout = (int)settings.DefaultConsumerTimeout.TotalSeconds;
-            var timeoutDuration = defaultTimeout;
+            var timeoutDuration = (int)settings.DefaultConsumerTimeout.TotalSeconds;
             var attribute = Attribute.GetCustomAttribute(consumerType, typeof(ConsumerTimeoutAttribute));
             if (attribute is ConsumerTimeoutAttribute timeoutAttribute)
             {
-                timeoutDuration = timeoutAttribute.Seconds;
-            }
+                if (timeoutAttribute.Seconds is < 1 or > MaxConsumerTimeoutSeconds)
+                {
+                    throw new InvalidOperationException(
+                        $"Consumer: '{consumerType.FullName}' has [ConsumerTimeout({timeoutAttribute.Seconds})]. The timeout must be between 1 and {MaxConsumerTimeoutSeconds} seconds.");
+                }
 
-            if (timeoutDuration <= 0)
-            {
-                timeoutDuration = defaultTimeout;
+                timeoutDuration = timeoutAttribute.Seconds;
             }
 
             consumerTimeoutDictionary[consumerName] = timeoutDuration;
@@ -204,12 +209,13 @@ public static class StartupExtensions
             attribute = Attribute.GetCustomAttribute(consumerType, typeof(ConsumerAttemptsAttribute));
             if (attribute is ConsumerAttemptsAttribute attemptsAttribute)
             {
-                maxAttempts = attemptsAttribute.Attempts;
-            }
+                if (attemptsAttribute.Attempts < 1)
+                {
+                    throw new InvalidOperationException(
+                        $"Consumer: '{consumerType.FullName}' has [ConsumerAttempts({attemptsAttribute.Attempts})]. It must allow at least 1 attempt.");
+                }
 
-            if (maxAttempts <= 0)
-            {
-                maxAttempts = settings.MaxAttempts;
+                maxAttempts = attemptsAttribute.Attempts;
             }
 
             consumerAttemptsDictionary[consumerName] = maxAttempts;
@@ -227,6 +233,12 @@ public static class StartupExtensions
             attribute = Attribute.GetCustomAttribute(consumerType, typeof(ConsumerRailIdAttribute));
             if (attribute is ConsumerRailIdAttribute consumerRailIdAttribute)
             {
+                if (consumerRailIdAttribute.RailId < 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Consumer: '{consumerType.FullName}' has [ConsumerRailId({consumerRailIdAttribute.RailId})]. Rail ids must not be negative.");
+                }
+
                 consumerRailId = consumerRailIdAttribute.RailId;
             }
             

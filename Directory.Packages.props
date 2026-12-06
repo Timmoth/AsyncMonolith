@@ -36,6 +36,11 @@
     <PackageVersion Include="Oracle.EntityFrameworkCore" Version="10.23.26400" />
   </ItemGroup>
 
+  <!-- Benchmarks -->
+  <ItemGroup>
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
   <!-- Example apps -->
   <ItemGroup>
     <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />

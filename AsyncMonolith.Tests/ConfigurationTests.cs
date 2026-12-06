@@ -165,17 +165,29 @@ public class ConfigurationTests
         registry.ResolveConsumerRailId(nameof(ExceptionConsumer)).ShouldBe(0);
     }
 
-    [Fact]
-    public void Non_positive_attribute_values_fall_back_to_the_defaults()
+    [Theory]
+    [InlineData(typeof(ZeroTimeoutConsumer<int>), "[ConsumerTimeout(0)]")]
+    [InlineData(typeof(LongTimeoutConsumer<int>), "[ConsumerTimeout(3601)]")]
+    [InlineData(typeof(ZeroAttemptsConsumer<int>), "[ConsumerAttempts(0)]")]
+    [InlineData(typeof(NegativeRailConsumer<int>), "[ConsumerRailId(-1)]")]
+    public void Invalid_attribute_values_fail_at_startup_and_name_the_consumer(Type consumerType, string attribute)
     {
-        var registry = Registry(s =>
-        {
-            s.DefaultConsumerTimeout = TimeSpan.FromSeconds(42);
-            s.MaxAttempts = 7;
-        });
+        var ex = Should.Throw<InvalidOperationException>(() =>
+            StartupExtensions.BuildConsumerRegistry([consumerType], new AsyncMonolithOptions()));
 
-        registry.ResolveConsumerTimeout(nameof(InvalidAttributesConsumer)).ShouldBe(42);
-        registry.ResolveConsumerMaxAttempts(MessageFor(nameof(InvalidAttributesConsumer))).ShouldBe(7);
+        ex.Message.ShouldContain(consumerType.FullName!);
+        ex.Message.ShouldContain(attribute);
+    }
+
+    [Fact]
+    public void Attribute_values_at_the_limits_are_accepted()
+    {
+        var registry = StartupExtensions.BuildConsumerRegistry([typeof(BoundaryAttributesConsumer<int>)],
+            new AsyncMonolithOptions());
+
+        var name = AsyncMonolithNames.ForConsumer<BoundaryAttributesConsumer<int>>();
+        registry.ResolveConsumerTimeout(name).ShouldBe(3600);
+        registry.ResolveConsumerMaxAttempts(MessageFor(name)).ShouldBe(1);
     }
 
     [Fact]

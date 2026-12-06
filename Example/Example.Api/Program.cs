@@ -2,6 +2,7 @@ using System.Reflection;
 using AsyncMonolith.Scheduling;
 using AsyncMonolith.Utilities;
 using Example.Api.Counter;
+using Example.Api.Orders;
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -54,6 +55,8 @@ public class Program
         
         builder.Services.AddControllers();
         builder.Services.AddScoped<TotalValueService>();
+        builder.Services.AddSingleton<IEmailSender, LoggingEmailSender>();
+        builder.Services.AddSingleton<IWarehouseClient, FakeWarehouseClient>();
 
         // Blazor Server
         builder.Services.AddRazorComponents()
@@ -97,6 +100,10 @@ public class Program
                 new ValueSubmitted { Value = 1 },
                 "*/1 * * * * *",
                 "UTC");
+
+            // Safe to run at every startup, on every instance: it creates the schedule once and updates it after.
+            scheduler.EnsureSchedule(new DailySalesSummaryDue(), "0 18 * * *", "UTC",
+                tag: "daily-sales-summary").GetAwaiter().GetResult();
 
             dbContext.SaveChanges();
         }

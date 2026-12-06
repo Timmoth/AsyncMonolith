@@ -24,7 +24,7 @@ One background processor runs per rail. Each cycle it:
 2. **Consumes** each claimed message outside any transaction, in its own DI scope, so consumers can use the database freely.
 3. **Completes** each message in its own short write: deleted on success, otherwise retried after a backoff delay, or moved to `poisoned_messages` after its last attempt. If its lease was taken over meanwhile, nothing is changed.
 
-If the app stops mid-message, the message becomes available again when its lease expires.
+When the app stops gracefully, each running consumer's token is cancelled and the processor waits for it, up to its timeout. A consumer that stops because of that cancellation, and any message in the batch that hasn't started yet, is released: it is due again at once and the attempt isn't counted. If the app crashes mid-message, the message becomes available again when its lease expires.
 
 ## ScheduledMessageProcessor
 
