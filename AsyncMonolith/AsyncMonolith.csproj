@@ -18,5 +18,6 @@
 	<ItemGroup>
 		<InternalsVisibleTo Include="$(AssemblyName).TestHelpers" />
 		<InternalsVisibleTo Include="$(AssemblyName).Tests" />
+		<InternalsVisibleTo Include="$(AssemblyName).Benchmarks" />
 	</ItemGroup>
 </Project>
