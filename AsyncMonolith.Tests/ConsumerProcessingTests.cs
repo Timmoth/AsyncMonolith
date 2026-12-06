@@ -436,6 +436,55 @@ public class ConsumerProcessingTests
     }
 
     [Fact]
+    public async Task Stopping_releases_in_flight_messages_without_counting_the_attempt()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1, fileDatabase: true);
+        await host.Produce(new ParallelHookMessage { Name = "in flight" });
+        var dueAt = (await host.ConsumerMessages()).Single().AvailableAfter;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async _ =>
+        {
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, stopping.Token);
+        };
+
+        var batch = host.ConsumerProcessor.ProcessBatch(stopping.Token);
+        await started.Task.WaitAsync(Ct);
+        await stopping.CancelAsync();
+
+        (await batch.WaitAsync(TimeSpan.FromSeconds(10), Ct)).ShouldBe(0);
+        (await host.PoisonedMessages()).ShouldBeEmpty();
+        var released = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        released.Attempts.ShouldBe(0);
+        released.AvailableAfter.ShouldBe(dueAt);
+        released.LastError.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Stopping_releases_the_rest_of_a_sequential_group_without_running_it()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1, fileDatabase: true);
+        await host.Produce(new SequentialHookMessage { Name = "first" });
+        host.Time.Advance(TimeSpan.FromSeconds(1));
+        await host.Produce(new SequentialHookMessage { Name = "second" });
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async _ =>
+        {
+            // The app starts stopping while the first message runs; this consumer finishes its work anyway.
+            await stopping.CancelAsync();
+        };
+
+        (await host.ConsumerProcessor.ProcessBatch(stopping.Token)).ShouldBe(1);
+
+        host.Invocations.GetInvocationCount($"{nameof(SequentialHookConsumer)}:second").ShouldBe(0);
+        (await host.PoisonedMessages()).ShouldBeEmpty();
+        var released = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        released.Payload.ShouldContain("second");
+        released.Attempts.ShouldBe(0);
+    }
+
+    [Fact]
     public async Task Consumer_that_writes_to_the_database_succeeds_on_sqlite()
     {
         // Each DbContext has its own connection, as in a real host. The batch must not hold the

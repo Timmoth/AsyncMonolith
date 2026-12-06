@@ -151,7 +151,9 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
                     var results = new List<bool>();
                     for (var i = 0; i < group.Count; i++)
                     {
-                        if (i > 0 && !await RenewLease(group[i], cancellationToken))
+                        // Once stopping, the rest are released by ProcessAndComplete, so there's nothing to renew.
+                        if (i > 0 && !cancellationToken.IsCancellationRequested &&
+                            !await RenewLease(group[i], CancellationToken.None))
                         {
                             // Another processor claimed it after its lease ran out: it is that processor's now.
                             _metrics.RecordOutcome(group[i].Message.ConsumerType, MessageOutcome.LeaseLost,
@@ -283,25 +285,56 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     private async Task<bool> ProcessAndComplete(ClaimedMessage claimed, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        string? error;
+        ConsumeResult result;
         if (claimed.Exhausted)
         {
             _logger.ConsumerMessageNeverCompleted(claimed.Message.ConsumerType, claimed.Message.Id,
                 claimed.Message.Attempts);
-            error = $"Processing did not complete after {claimed.Message.Attempts} attempts: the processor stopped " +
-                    "or crashed, or the outcome could not be saved, before the lease expired.";
+            result = new ConsumeResult(
+                $"Processing did not complete after {claimed.Message.Attempts} attempts: the processor stopped " +
+                "or crashed, or the outcome could not be saved, before the lease expired.");
+        }
+        else if (cancellationToken.IsCancellationRequested)
+        {
+            // Stopping: don't start it (for example the rest of a sequential group). It is released below.
+            result = ConsumeResult.Stopped;
         }
         else
         {
-            error = await Process(claimed.Message, cancellationToken);
+            result = await Process(claimed.Message, cancellationToken);
         }
 
         var duration = Stopwatch.GetElapsedTime(started);
 
-        // Record the outcome even when stopping, so the attempt isn't left waiting for its lease to expire.
-        var outcome = await Complete(claimed, error is null, CancellationToken.None, error);
+        // Record the outcome even when stopping, so the message isn't left waiting for its lease to expire.
+        var outcome = result.WasStopped
+            ? await Release(claimed, CancellationToken.None)
+            : await Complete(claimed, result.Error is null, CancellationToken.None, result.Error);
         _metrics.RecordOutcome(claimed.Message.ConsumerType, outcome, duration);
-        return error is null;
+        return outcome == MessageOutcome.Consumed;
+    }
+
+    /// <summary>
+    ///     Gives a claimed message back because the processor is stopping, not because it failed: the attempt
+    ///     isn't counted, and it is due again at once, for this or another instance.
+    /// </summary>
+    internal async Task<MessageOutcome> Release(ClaimedMessage claimed, CancellationToken cancellationToken)
+    {
+        var message = claimed.Message;
+        using var scope = _scopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
+        var released = await dbContext.Set<ConsumerMessage>()
+            .Where(m => m.Id == message.Id && m.AvailableAfter == message.AvailableAfter)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(m => m.AvailableAfter, claimed.DueAt)
+                .SetProperty(m => m.Attempts, m => m.Attempts - 1), cancellationToken);
+        if (released == 0)
+        {
+            return MessageOutcome.LeaseLost;
+        }
+
+        _logger.ConsumerMessageReleased(message.ConsumerType, message.Id);
+        return MessageOutcome.Released;
     }
 
     /// <summary>
@@ -397,8 +430,11 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     /// </summary>
     /// <param name="message">The consumer message to process.</param>
     /// <param name="cancellationToken">The cancellation token to stop the execution.</param>
-    /// <returns>Null on success, otherwise a description of the error.</returns>
-    internal async Task<string?> Process(ConsumerMessage message, CancellationToken cancellationToken = default)
+    /// <returns>
+    ///     Success, the error, or <see cref="ConsumeResult.Stopped" /> if the consumer stopped because the processor
+    ///     is stopping.
+    /// </returns>
+    internal async Task<ConsumeResult> Process(ConsumerMessage message, CancellationToken cancellationToken = default)
     {
         using var activity = StartActivity(message);
 
@@ -437,18 +473,24 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
                     TaskScheduler.Default);
                 activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 _logger.ConsumerAbandoned(message.ConsumerType, consumerTimeout);
-                return $"Timed out after {consumerTimeout} seconds and did not stop when cancelled.";
+                return new ConsumeResult($"Timed out after {consumerTimeout} seconds and did not stop when cancelled.");
             }
 
             activity?.SetStatus(ActivityStatusCode.Ok);
             _logger.ConsumerMessageProcessed(message.ConsumerType);
-            return null;
+            return ConsumeResult.Success;
         }
-        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
+        {
+            // Cancelled because the processor is stopping (a deploy or scale-in), not because it failed.
+            activity?.SetStatus(ActivityStatusCode.Unset, ex.Message);
+            return ConsumeResult.Stopped;
+        }
+        catch (OperationCanceledException ex)
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             _logger.ConsumerMessageFailed(ex, message.Attempts);
-            return $"Timed out after {consumerTimeout} seconds.";
+            return new ConsumeResult($"Timed out after {consumerTimeout} seconds.");
         }
         catch (Exception ex)
         {
@@ -456,7 +498,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             activity?.AddTag("exception.type", ex.GetType().FullName);
             activity?.AddTag("exception.message", ex.Message);
             _logger.ConsumerMessageFailed(ex, message.Attempts);
-            return Describe(ex);
+            return new ConsumeResult(Describe(ex));
         }
     }
 
@@ -467,6 +509,15 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         var description = $"{exception.GetType().FullName}: {exception.Message}";
         return description.Length <= MaxErrorLength ? description : description[..MaxErrorLength];
     }
+}
+
+/// <summary>The result of running a consumer.</summary>
+/// <param name="Error">A description of the failure, or null.</param>
+/// <param name="WasStopped">The consumer stopped because the processor is stopping, so nothing failed.</param>
+internal readonly record struct ConsumeResult(string? Error, bool WasStopped = false)
+{
+    public static ConsumeResult Success => new(null);
+    public static ConsumeResult Stopped => new(null, true);
 }
 
 /// <summary>

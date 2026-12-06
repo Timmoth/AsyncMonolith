@@ -32,6 +32,10 @@ internal static partial class AsyncMonolithLog
     public static partial void ConsumerMessageNeverCompleted(this ILogger logger, string consumerType,
         string messageId, int attempts);
 
+    [LoggerMessage(EventId = 10, Level = LogLevel.Information,
+        Message = "Released message '{MessageId}' for consumer '{ConsumerType}' while stopping; its attempt is not counted.")]
+    public static partial void ConsumerMessageReleased(this ILogger logger, string consumerType, string messageId);
+
     [LoggerMessage(EventId = 6, Level = LogLevel.Error,
         Message = "Schedule '{ScheduleId}' (tag '{Tag}') can't be evaluated and will be checked again in an hour.")]
     public static partial void ScheduleInvalid(this ILogger logger, Exception exception, string scheduleId,

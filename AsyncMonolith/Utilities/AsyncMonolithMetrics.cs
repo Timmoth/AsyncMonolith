@@ -11,7 +11,10 @@ internal enum MessageOutcome
     Poisoned,
 
     /// <summary>The lease had expired and another processor had claimed the message, so nothing was recorded.</summary>
-    LeaseLost
+    LeaseLost,
+
+    /// <summary>The processor was stopping, so the message was given back without counting the attempt.</summary>
+    Released
 }
 
 /// <summary>
@@ -68,6 +71,7 @@ internal sealed class AsyncMonolithMetrics : IDisposable
                 Poisoned.Add(1, consumer);
                 break;
             case MessageOutcome.LeaseLost:
+            case MessageOutcome.Released:
                 break;
         }
 
