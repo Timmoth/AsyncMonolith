@@ -1,3 +1,5 @@
+using System.Data;
+using System.Globalization;
 using AsyncMonolith.Consumers;
 using AsyncMonolith.Scheduling;
 using AsyncMonolith.Utilities;
@@ -8,9 +10,9 @@ using Microsoft.Extensions.Options;
 namespace AsyncMonolith.Database;
 
 /// <summary>
-///     Fetches due consumer messages on a rail. On PostgreSQL, SQL Server, MySQL and MariaDB the rows are locked
-///     and rows locked by other processors are skipped; other providers use LINQ without locks. Values are passed
-///     as EF parameters, so no database driver is referenced.
+///     Fetches due consumer messages on a rail. On PostgreSQL, SQL Server, MySQL, MariaDB and Oracle the rows are
+///     locked and rows locked by other processors are skipped; other providers use LINQ without locks. Values are
+///     passed as EF parameters, so no database driver is referenced.
 /// </summary>
 internal sealed class ConsumerMessageFetcher(IOptions<AsyncMonolithOptions> options) : IConsumerMessageFetcher
 {
@@ -23,11 +25,21 @@ internal sealed class ConsumerMessageFetcher(IOptions<AsyncMonolithOptions> opti
     private const string MySql =
         "SELECT * FROM {table} WHERE available_after <= {0} AND rail_id = {1} ORDER BY created_at, id LIMIT {2} FOR UPDATE SKIP LOCKED";
 
+    // Oracle uppercases unquoted identifiers, and EF creates the columns quoted and lower case.
+    private const string Oracle =
+        "SELECT * FROM {table} WHERE \"available_after\" <= {0} AND \"rail_id\" = {1} ORDER BY \"created_at\", \"id\"";
+
     public Task<List<ConsumerMessage>> Fetch(DbSet<ConsumerMessage> consumerSet, long currentTime, int railId,
         CancellationToken cancellationToken = default)
     {
         var batchSize = options.Value.BatchSize;
-        var sql = SqlDialects.For(consumerSet.GetService<ICurrentDbContext>().Context) switch
+        var dialect = SqlDialects.For(consumerSet.GetService<ICurrentDbContext>().Context);
+        if (dialect == SqlDialect.Oracle)
+        {
+            return OracleFetch.LockFirstRows(consumerSet, Oracle, [currentTime, railId], batchSize, cancellationToken);
+        }
+
+        var sql = dialect switch
         {
             SqlDialect.PostgreSql => PostgreSql,
             SqlDialect.SqlServer => SqlServer,
@@ -63,11 +75,20 @@ internal sealed class ScheduledMessageFetcher(IOptions<AsyncMonolithOptions> opt
     private const string MySql =
         "SELECT * FROM {table} WHERE available_after <= {0} ORDER BY available_after, id LIMIT {1} FOR UPDATE SKIP LOCKED";
 
+    private const string Oracle =
+        "SELECT * FROM {table} WHERE \"available_after\" <= {0} ORDER BY \"available_after\", \"id\"";
+
     public Task<List<ScheduledMessage>> Fetch(DbSet<ScheduledMessage> scheduledMessageSet, long currentTime,
         CancellationToken cancellationToken = default)
     {
         var batchSize = options.Value.BatchSize;
-        var sql = SqlDialects.For(scheduledMessageSet.GetService<ICurrentDbContext>().Context) switch
+        var dialect = SqlDialects.For(scheduledMessageSet.GetService<ICurrentDbContext>().Context);
+        if (dialect == SqlDialect.Oracle)
+        {
+            return OracleFetch.LockFirstRows(scheduledMessageSet, Oracle, [currentTime], batchSize, cancellationToken);
+        }
+
+        var sql = dialect switch
         {
             SqlDialect.PostgreSql => PostgreSql,
             SqlDialect.SqlServer => SqlServer,
@@ -88,5 +109,69 @@ internal sealed class ScheduledMessageFetcher(IOptions<AsyncMonolithOptions> opt
             .FromSqlRaw(sql.Replace("{table}", AsyncMonolithTables.Name(scheduledMessageSet), StringComparison.Ordinal),
                 currentTime, batchSize)
             .ToListAsync(cancellationToken);
+    }
+}
+
+/// <summary>
+///     Oracle 23ai and later accept a row limit with FOR UPDATE SKIP LOCKED, and then lock exactly the batch. Earlier
+///     versions reject it (ORA-02014), so there the query has no limit and only the first rows are read. Oracle locks
+///     rows as they are fetched, but the driver fetches ahead, so on those versions a claim can lock more of the
+///     backlog than its batch until it commits: processors stay correct, but claim one after another rather than
+///     side by side.
+/// </summary>
+internal static class OracleFetch
+{
+    public static async Task<List<T>> LockFirstRows<T>(DbSet<T> set, string sql, object[] parameters, int count,
+        CancellationToken cancellationToken) where T : class
+    {
+        var context = set.GetService<ICurrentDbContext>().Context;
+        var query = sql.Replace("{table}", AsyncMonolithTables.Name(set), StringComparison.Ordinal);
+        if (await SupportsLockedRowLimit(context, cancellationToken))
+        {
+            // The batch size is the last parameter.
+            var limited = query + " FETCH FIRST {" + parameters.Length.ToString(CultureInfo.InvariantCulture) +
+                          "} ROWS ONLY FOR UPDATE SKIP LOCKED";
+            return await set.FromSqlRaw(limited, [.. parameters, count]).ToListAsync(cancellationToken);
+        }
+
+        var unlimited = query + " FOR UPDATE SKIP LOCKED";
+        var rows = new List<T>(count);
+        await foreach (var row in set.FromSqlRaw(unlimited, parameters).AsAsyncEnumerable()
+                           .WithCancellation(cancellationToken))
+        {
+            rows.Add(row);
+            if (rows.Count == count)
+            {
+                break;
+            }
+        }
+
+        return rows;
+    }
+
+    private static async Task<bool> SupportsLockedRowLimit(DbContext context, CancellationToken cancellationToken)
+    {
+        var connection = context.Database.GetDbConnection();
+        if (connection.State == ConnectionState.Open)
+        {
+            return SupportsLockedRowLimit(connection.ServerVersion);
+        }
+
+        await context.Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            return SupportsLockedRowLimit(connection.ServerVersion);
+        }
+        finally
+        {
+            await context.Database.CloseConnectionAsync();
+        }
+    }
+
+    /// <summary>True for Oracle 23 and later, from a server version such as "23.26.4.0.0" or "19.0.0.0.0".</summary>
+    internal static bool SupportsLockedRowLimit(string? serverVersion)
+    {
+        var major = serverVersion?.Split('.')[0];
+        return int.TryParse(major, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version >= 23;
     }
 }

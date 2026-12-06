@@ -16,7 +16,8 @@ public partial class SchemaFileTests
         "asyncmonolith_postgresql.sql",
         "asyncmonolith_mssql.sql",
         "asyncmonolith_mysql.sql",
-        "asyncmonolith_mariadb.sql"
+        "asyncmonolith_mariadb.sql",
+        "asyncmonolith_oracle.sql"
     };
 
     private static string SchemaPath(string file)
@@ -31,7 +32,7 @@ public partial class SchemaFileTests
         return Path.Combine(directory.FullName, "Schemas", file);
     }
 
-    [GeneratedRegex(@"CREATE TABLE\s+(\w+)\s*\((.*?)\n\);", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"CREATE TABLE\s+""?(\w+)""?\s*\((.*?)\n\);", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex CreateTable();
 
     // A column definition: a name followed by a type. Constraint lines are skipped.
@@ -85,7 +86,9 @@ public partial class SchemaFileTests
             var columns = string.Join(", ", index.Properties.Select(p => p.GetColumnName()));
             var table = index.DeclaringEntityType.GetTableName();
             sql.ShouldContain($"{index.GetDatabaseName()}", customMessage: $"{file} should create {index.GetDatabaseName()}");
-            sql.ShouldContain($"ON {table} ({columns})", customMessage: $"{file} should index {table} ({columns})");
+            // Oracle's script quotes every identifier.
+            sql.Replace("\"", "", StringComparison.Ordinal).ShouldContain($"ON {table} ({columns})",
+                customMessage: $"{file} should index {table} ({columns})");
         }
     }
 }

@@ -19,6 +19,8 @@
 		<PackageReference Include="Testcontainers.MsSql" />
 		<PackageReference Include="Testcontainers.MySql" />
 		<PackageReference Include="Testcontainers.PostgreSql" />
+		<PackageReference Include="Testcontainers.Oracle" />
+		<PackageReference Include="Oracle.EntityFrameworkCore" />
 		<PackageReference Include="xunit.v3" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
 		<PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />

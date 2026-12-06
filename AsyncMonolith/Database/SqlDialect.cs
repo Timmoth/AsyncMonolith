@@ -16,7 +16,13 @@ internal enum SqlDialect
     SqlServer,
 
     /// <summary>MySQL and MariaDB: FOR UPDATE SKIP LOCKED.</summary>
-    MySql
+    MySql,
+
+    /// <summary>
+    ///     Oracle: FOR UPDATE SKIP LOCKED. Oracle doesn't allow a row limit with FOR UPDATE, so the batch is the
+    ///     first rows read; rows are locked as they are fetched.
+    /// </summary>
+    Oracle
 }
 
 internal static class SqlDialects
@@ -34,6 +40,7 @@ internal static class SqlDialects
         "Npgsql.EntityFrameworkCore.PostgreSQL" => SqlDialect.PostgreSql,
         "Microsoft.EntityFrameworkCore.SqlServer" => SqlDialect.SqlServer,
         "MySql.EntityFrameworkCore" or "Pomelo.EntityFrameworkCore.MySql" => SqlDialect.MySql,
+        "Oracle.EntityFrameworkCore" => SqlDialect.Oracle,
         _ => SqlDialect.Generic
     };
 }

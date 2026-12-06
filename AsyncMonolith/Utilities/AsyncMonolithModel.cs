@@ -35,8 +35,25 @@ internal static class AsyncMonolithTables
 
 internal static class AsyncMonolithModel
 {
+    /// <summary>
+    ///     Oracle maps an unbounded string to NVARCHAR2(2000), too small for payloads. Its EF provider marks the
+    ///     model with Oracle annotations, which is how the provider is recognised here (the model builder doesn't
+    ///     know which provider it is building for).
+    /// </summary>
+    private static bool IsOracle(ModelBuilder modelBuilder) =>
+        modelBuilder.Model.GetAnnotations().Any(a => a.Name.StartsWith("Oracle:", StringComparison.Ordinal));
+
     public static void Configure(ModelBuilder modelBuilder, AsyncMonolithModelOptions options)
     {
+        if (IsOracle(modelBuilder))
+        {
+            modelBuilder.Entity<ConsumerMessage>().Property(m => m.Payload).HasColumnType("NCLOB");
+            modelBuilder.Entity<ConsumerMessage>().Property(m => m.LastError).HasColumnType("NCLOB");
+            modelBuilder.Entity<PoisonedMessage>().Property(m => m.Payload).HasColumnType("NCLOB");
+            modelBuilder.Entity<PoisonedMessage>().Property(m => m.LastError).HasColumnType("NCLOB");
+            modelBuilder.Entity<ScheduledMessage>().Property(m => m.Payload).HasColumnType("NCLOB");
+        }
+
         modelBuilder.Entity<ConsumerMessage>(entity =>
         {
             entity.ToTable(options.TablePrefix + "consumer_messages", options.Schema);

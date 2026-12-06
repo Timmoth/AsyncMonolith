@@ -62,6 +62,7 @@ public abstract class DbTestsBase
         yield return new object[] { new PostgreSqlTestDbContainer() };
         yield return new object[] { new EfTestDbContainer() };
        yield return new object[] { new MariaDbTestDbContainer() };
+        yield return new object[] { new OracleTestDbContainer() };
     }
     
     public static IEnumerable<object[]> GetTestDbTypes()
@@ -71,6 +72,7 @@ public abstract class DbTestsBase
         yield return new object[] { DbType.MsSql };
         yield return new object[] { DbType.PostgreSql };
         yield return new object[] { DbType.MariaDb };
+        yield return new object[] { DbType.Oracle };
     }
     
     public static IEnumerable<object[]> GetTestDbTypesWithoutEf()
@@ -79,6 +81,7 @@ public abstract class DbTestsBase
         yield return new object[] { DbType.MsSql };
         yield return new object[] { DbType.PostgreSql };
         yield return new object[] { DbType.MariaDb };
+        yield return new object[] { DbType.Oracle };
     }
 
     public static TestDbContainerBase GetTestDbContainer(DbType dbType)
@@ -90,6 +93,7 @@ public abstract class DbTestsBase
             DbType.MsSql => new MsSqlTestDbContainer(),
             DbType.PostgreSql => new PostgreSqlTestDbContainer(),
            DbType.MariaDb => new MariaDbTestDbContainer(),
+            DbType.Oracle => new OracleTestDbContainer(),
             _ => throw new ArgumentOutOfRangeException(nameof(dbType), dbType, null)
         };
 
