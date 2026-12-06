@@ -18,11 +18,20 @@ public interface IPoisonedMessageService
     /// <summary>
     ///     Moves a poisoned message back to the queue with its attempts reset, available immediately.
     /// </summary>
+    /// <remarks>
+    ///     If a message with the same deduplication key is already pending for the same consumer (it was produced
+    ///     again after this one was poisoned), the pending message supersedes this one: the poisoned message is
+    ///     deleted instead of being queued a second time.
+    /// </remarks>
     /// <returns>False if no poisoned message has that id.</returns>
     Task<bool> Retry(string id, CancellationToken cancellationToken = default);
 
-    /// <summary>Moves every poisoned message back to the queue.</summary>
-    /// <returns>The number of messages moved.</returns>
+    /// <summary>
+    ///     Moves every poisoned message back to the queue, a batch at a time. Poisoned messages superseded by a
+    ///     pending message with the same deduplication key and consumer (or by a newer poisoned one) are deleted
+    ///     instead, as in <see cref="Retry" />.
+    /// </summary>
+    /// <returns>The number of messages moved back to the queue, not counting superseded ones.</returns>
     Task<int> RetryAll(CancellationToken cancellationToken = default);
 
     /// <summary>Deletes a poisoned message.</summary>
@@ -115,6 +124,9 @@ internal sealed class PoisonedMessageService<T> : IPoisonedMessageService where 
             .ToListAsync(cancellationToken);
     }
 
+    /// <summary>How many poisoned messages <see cref="RetryAll" /> loads and requeues at a time.</summary>
+    internal const int RetryBatchSize = 500;
+
     /// <inheritdoc />
     public async Task<bool> Retry(string id, CancellationToken cancellationToken = default)
     {
@@ -124,32 +136,76 @@ internal sealed class PoisonedMessageService<T> : IPoisonedMessageService where 
             return false;
         }
 
-        Requeue(poisoned);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await RequeueBatch([poisoned], cancellationToken);
         return true;
     }
 
     /// <inheritdoc />
     public async Task<int> RetryAll(CancellationToken cancellationToken = default)
     {
-        var poisoned = await _dbContext.Set<PoisonedMessage>().ToListAsync(cancellationToken);
-        foreach (var message in poisoned)
+        var requeued = 0;
+        while (true)
         {
-            Requeue(message);
+            // Every message in a batch leaves the poisoned table (requeued or superseded), so each query
+            // returns the next batch. Newest first, so the newest of several poisoned duplicates is the one kept.
+            var batch = await _dbContext.Set<PoisonedMessage>()
+                .OrderByDescending(m => m.CreatedAt)
+                .ThenBy(m => m.Id)
+                .Take(RetryBatchSize)
+                .ToListAsync(cancellationToken);
+            if (batch.Count == 0)
+            {
+                return requeued;
+            }
+
+            requeued += await RequeueBatch(batch, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    ///     Requeues poisoned messages in one save, deleting those superseded by a pending message with the same
+    ///     deduplication key and consumer (the unique index would reject them). Stops tracking them afterwards.
+    /// </summary>
+    /// <returns>The number requeued.</returns>
+    private async Task<int> RequeueBatch(List<PoisonedMessage> batch, CancellationToken cancellationToken)
+    {
+        var keys = batch.Select(m => m.DeduplicationKey).Distinct().ToList();
+        var taken = (await _dbContext.Set<ConsumerMessage>()
+                .AsNoTracking()
+                .Where(m => keys.Contains(m.DeduplicationKey))
+                .Select(m => new { m.DeduplicationKey, m.ConsumerType })
+                .ToListAsync(cancellationToken))
+            .Select(m => (m.DeduplicationKey, m.ConsumerType))
+            .ToHashSet();
+
+        var added = new List<ConsumerMessage>(batch.Count);
+        foreach (var poisoned in batch)
+        {
+            _dbContext.Set<PoisonedMessage>().Remove(poisoned);
+            if (taken.Add((poisoned.DeduplicationKey, poisoned.ConsumerType)))
+            {
+                added.Add(Requeue(poisoned));
+            }
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
-        return poisoned.Count;
+
+        // Keep memory flat across batches without clearing anything else the caller's context is tracking.
+        foreach (var message in added)
+        {
+            _dbContext.Entry(message).State = EntityState.Detached;
+        }
+
+        return added.Count;
     }
 
     /// <inheritdoc />
     public async Task<bool> Delete(string id, CancellationToken cancellationToken = default) =>
         await _dbContext.Set<PoisonedMessage>().Where(m => m.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
 
-    private void Requeue(PoisonedMessage poisoned)
+    private ConsumerMessage Requeue(PoisonedMessage poisoned)
     {
-        _dbContext.Set<PoisonedMessage>().Remove(poisoned);
-        _dbContext.Set<ConsumerMessage>().Add(new ConsumerMessage
+        var message = new ConsumerMessage
         {
             Id = poisoned.Id,
             CreatedAt = poisoned.CreatedAt,
@@ -163,6 +219,8 @@ internal sealed class PoisonedMessageService<T> : IPoisonedMessageService where 
             TraceId = poisoned.TraceId,
             SpanId = poisoned.SpanId,
             LastError = poisoned.LastError
-        });
+        };
+        _dbContext.Set<ConsumerMessage>().Add(message);
+        return message;
     }
 }
