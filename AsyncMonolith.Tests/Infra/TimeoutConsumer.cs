@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using AsyncMonolith.Consumers;
 
 namespace AsyncMonolith.Tests.Infra;
@@ -24,11 +25,22 @@ public class StubbornMessage : IConsumerPayload
 }
 
 [ConsumerTimeout(1)]
-public class StubbornConsumer(TestConsumerInvocations invocations) : IConsumer<StubbornMessage>
+public class StubbornConsumer(TestConsumerInvocations invocations, ConsumerHook hook, IServiceProvider services)
+    : IConsumer<StubbornMessage>
 {
     public async Task Consume(StubbornMessage payload, ConsumeContext context, CancellationToken cancellationToken)
     {
         invocations.Increment(nameof(StubbornConsumer));
+        if (hook.OnConsume is { } onConsume)
+        {
+            await onConsume(nameof(StubbornConsumer));
+
+            // Still using its scope after being abandoned: this throws if the scope has been disposed.
+            services.GetRequiredService<TestDbContext>();
+            invocations.Increment($"{nameof(StubbornConsumer)}:scope still usable");
+            return;
+        }
+
 #pragma warning disable CA2016 // Deliberately not passing the token
         await Task.Delay(TimeSpan.FromSeconds(20));
 #pragma warning restore CA2016

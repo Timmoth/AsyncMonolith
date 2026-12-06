@@ -152,19 +152,35 @@ public class ConsumerProcessingTests
     [Fact]
     public async Task A_consumer_that_ignores_cancellation_is_abandoned_after_its_timeout()
     {
-        await using var host = await SqliteTestHost.Create();
+        await using var host = await SqliteTestHost.Create(fileDatabase: true);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Ignores its token until released.
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = _ => release.Task;
         await host.Produce(new StubbornMessage());
         await host.Produce(new SingleConsumerMessage { Name = "after" });
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(1);
 
-        // 1 second timeout + 2 second grace, not the consumer's 20 seconds
+        // 1 second timeout + 2 second grace, and the rest of the batch isn't held up.
         stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
         host.Invocations.GetInvocationCount(nameof(SingleConsumer)).ShouldBe(1);
+
+        // While it is still running, the message stays leased, so no retry can start alongside it.
+        var leased = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        leased.Attempts.ShouldBe(1);
+        leased.AvailableAfter.ShouldBeGreaterThan(host.Now);
+        leased.LastError.ShouldBeNull();
+
+        release.SetResult();
+        await host.ConsumerProcessor.WaitForAbandoned().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        // Its scope was still alive when it carried on, and only now is the failure recorded.
+        host.Invocations.GetInvocationCount($"{nameof(StubbornConsumer)}:scope still usable").ShouldBe(1);
         var stubborn = (await host.ConsumerMessages()).ShouldHaveSingleItem();
         stubborn.Attempts.ShouldBe(1);
         stubborn.LastError.ShouldBe("Timed out after 1 seconds and did not stop when cancelled.");
+        stubborn.AvailableAfter.ShouldBe(host.Now + 10);
     }
 
     [Fact]
