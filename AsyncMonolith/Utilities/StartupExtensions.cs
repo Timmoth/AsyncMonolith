@@ -46,6 +46,7 @@ public static class StartupExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Sets options and the assemblies to scan for consumers.</param>
     /// <returns>A builder to bind configuration or add more consumer assemblies.</returns>
+    /// <exception cref="InvalidOperationException">AsyncMonolith has already been registered.</exception>
     public static AsyncMonolithBuilder AddAsyncMonolith<T>(this IServiceCollection services,
         Action<AsyncMonolithOptions>? configure = null) where T : DbContext
     {

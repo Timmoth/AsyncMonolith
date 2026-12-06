@@ -12,6 +12,12 @@ public interface IPoisonedMessageService
     Task<int> Count(CancellationToken cancellationToken = default);
 
     /// <summary>Lists poisoned messages, most recently created first.</summary>
+    /// <param name="skip">How many to skip, for paging.</param>
+    /// <param name="take">How many to return.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="skip" /> is negative, or <paramref name="take" /> is not positive.
+    /// </exception>
     Task<IReadOnlyList<PoisonedMessageInfo>> List(int skip = 0, int take = 50,
         CancellationToken cancellationToken = default);
 
