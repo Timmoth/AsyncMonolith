@@ -131,3 +131,29 @@ public class SequentialProbeConsumer(ConcurrencyProbe probe) : IConsumer<Sequent
     public Task Consume(SequentialProbeMessage payload, ConsumeContext context, CancellationToken cancellationToken) =>
         probe.Enter(2, cancellationToken);
 }
+
+/// <summary>A callback the hook consumers run, so a test can act while a batch is mid-way.</summary>
+public sealed class ConsumerHook
+{
+    public Func<string, Task>? OnConsume { get; set; }
+}
+
+public class SequentialHookMessage : IConsumerPayload
+{
+    [JsonPropertyName("name")] public required string Name { get; set; }
+}
+
+[ConsumerExecutionMode(ConsumerExecutionMode.Sequential)]
+public class SequentialHookConsumer(ConsumerHook hook, TestConsumerInvocations invocations)
+    : IConsumer<SequentialHookMessage>
+{
+    public async Task Consume(SequentialHookMessage payload, ConsumeContext context,
+        CancellationToken cancellationToken)
+    {
+        invocations.Increment($"{nameof(SequentialHookConsumer)}:{payload.Name}");
+        if (hook.OnConsume is { } onConsume)
+        {
+            await onConsume(payload.Name);
+        }
+    }
+}

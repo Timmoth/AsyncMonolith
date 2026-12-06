@@ -328,6 +328,78 @@ public class ConsumerProcessingTests
     }
 
     [Fact]
+    public async Task Sequential_messages_are_leased_long_enough_to_wait_behind_the_ones_before_them()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.DefaultConsumerTimeout = TimeSpan.FromSeconds(10));
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            await host.Produce(new SequentialHookMessage { Name = name });
+            host.Time.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        var claimed = await host.ConsumerProcessor.ClaimBatch(Ct);
+
+        // Each waits for the one before it to time out (10 s) and be abandoned (2 s), then has its own lease.
+        claimed.Select(c => c.Message.AvailableAfter - host.Now).ShouldBe([40, 52, 64]);
+    }
+
+    [Fact]
+    public async Task A_sequential_message_lease_is_renewed_when_it_starts()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.DefaultConsumerTimeout = TimeSpan.FromSeconds(10),
+            fileDatabase: true);
+        await host.Produce(new SequentialHookMessage { Name = "slow" });
+        host.Time.Advance(TimeSpan.FromSeconds(1));
+        await host.Produce(new SequentialHookMessage { Name = "next" });
+        long? leaseWhileRunning = null;
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async name =>
+        {
+            if (name == "slow")
+            {
+                // Longer than the next message's original lease (52 s).
+                host.Time.Advance(TimeSpan.FromSeconds(60));
+            }
+            else
+            {
+                leaseWhileRunning = (await host.ConsumerMessages()).ShouldHaveSingleItem().AvailableAfter;
+            }
+        };
+
+        (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(2);
+
+        leaseWhileRunning.ShouldBe(host.Now + 40);
+        (await host.ConsumerMessages()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_sequential_message_claimed_elsewhere_while_it_waited_is_not_run_again()
+    {
+        await using var host = await SqliteTestHost.Create(fileDatabase: true);
+        await host.Produce(new SequentialHookMessage { Name = "slow" });
+        host.Time.Advance(TimeSpan.FromSeconds(1));
+        await host.Produce(new SequentialHookMessage { Name = "next" });
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async name =>
+        {
+            if (name == "slow")
+            {
+                // Another instance claims the next message (its lease ran out while this one was slow).
+                await host.Change(db =>
+                {
+                    var next = db.ConsumerMessages.Single(m => m.Payload.Contains("next"));
+                    next.Attempts++;
+                    next.AvailableAfter += 1000;
+                });
+            }
+        };
+
+        (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(1);
+
+        host.Invocations.GetInvocationCount($"{nameof(SequentialHookConsumer)}:slow").ShouldBe(1);
+        host.Invocations.GetInvocationCount($"{nameof(SequentialHookConsumer)}:next").ShouldBe(0);
+        (await host.ConsumerMessages()).ShouldHaveSingleItem().Payload.ShouldContain("next");
+    }
+
+    [Fact]
     public async Task Consumer_that_writes_to_the_database_succeeds_on_sqlite()
     {
         // Each DbContext has its own connection, as in a real host. The batch must not hold the

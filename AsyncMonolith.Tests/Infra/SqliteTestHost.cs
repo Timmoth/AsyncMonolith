@@ -81,6 +81,7 @@ public sealed class SqliteTestHost : IAsyncDisposable
         services.AddSingleton<ConsumerMessageProcessor<TestDbContext>>();
         services.AddSingleton<ScheduledMessageProcessor<TestDbContext>>();
         services.AddSingleton<ConcurrencyProbe>();
+        services.AddSingleton<ConsumerHook>();
         services.AddSingleton<ContextRecorder>();
         services.AddSingleton<SerializationRecorder>();
 

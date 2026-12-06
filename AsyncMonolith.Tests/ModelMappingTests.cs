@@ -62,6 +62,7 @@ public class ModelMappingTests
         services.AddLogging();
         services.AddSingleton<TestConsumerInvocations>();
         services.AddSingleton<ConcurrencyProbe>();
+        services.AddSingleton<ConsumerHook>();
         services.AddSingleton<ContextRecorder>();
         services.AddDbContext<TDb>(configureDb);
         addAsyncMonolith(services);
