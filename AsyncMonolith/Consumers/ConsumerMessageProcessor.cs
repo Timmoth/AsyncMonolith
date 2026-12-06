@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics;
 using AsyncMonolith.Utilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,9 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     private readonly AsyncMonolithMetrics _metrics;
 
     private int _railId;
+
+    /// <summary>Consumers abandoned after their timeout that are still running, until they finish.</summary>
+    private readonly ConcurrentDictionary<string, Task> _abandoned = new();
     /// <summary>
     ///     Initializes a new instance of the <see cref="ConsumerMessageProcessor{T}" /> class.
     /// </summary>
@@ -99,6 +103,26 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             }
         }
     }
+
+    /// <summary>
+    ///     Stops processing, then waits (within the host's shutdown timeout) for abandoned consumers still running,
+    ///     so their outcomes are recorded before the host's services are disposed.
+    /// </summary>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        try
+        {
+            await WaitForAbandoned().WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // Out of time: their messages become available again when their leases expire.
+        }
+    }
+
+    /// <summary>Completes once every currently abandoned consumer has finished and its outcome is recorded.</summary>
+    internal Task WaitForAbandoned() => Task.WhenAll(_abandoned.Values);
 
     /// <summary>
     ///     Seconds a claimed message stays leased beyond its consumer timeout. If a processor stops before
@@ -304,6 +328,14 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             result = await Process(claimed.Message, cancellationToken);
         }
 
+        if (result.Abandoned is { } stillRunning)
+        {
+            // Don't move on to a retry while this run may still be going: the message stays leased, and its
+            // outcome is recorded once the abandoned consumer actually stops. The rail carries on meanwhile.
+            TrackAbandoned(claimed, result.Error!, stillRunning, started);
+            return false;
+        }
+
         var duration = Stopwatch.GetElapsedTime(started);
 
         // Record the outcome even when stopping, so the message isn't left waiting for its lease to expire.
@@ -312,6 +344,36 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             : await Complete(claimed, result.Error is null, CancellationToken.None, result.Error);
         _metrics.RecordOutcome(claimed.Message.ConsumerType, outcome, duration);
         return outcome == MessageOutcome.Consumed;
+    }
+
+    private void TrackAbandoned(ClaimedMessage claimed, string error, Task stillRunning, long started)
+    {
+        var message = claimed.Message;
+        var consumer = new KeyValuePair<string, object?>("consumer_type", message.ConsumerType);
+        _metrics.AbandonedRunning.Add(1, consumer);
+
+        _abandoned[message.Id] = CompleteWhenFinished();
+        return;
+
+        async Task CompleteWhenFinished()
+        {
+            try
+            {
+                await stillRunning;
+                var outcome = await Complete(claimed, false, CancellationToken.None, error);
+                _metrics.RecordOutcome(message.ConsumerType, outcome, Stopwatch.GetElapsedTime(started));
+            }
+            catch (Exception ex)
+            {
+                // For example the host has already been disposed: the lease expiring makes the message available.
+                _logger.ConsumerBatchFailed(ex);
+            }
+            finally
+            {
+                _metrics.AbandonedRunning.Add(-1, consumer);
+                _abandoned.TryRemove(message.Id, out _);
+            }
+        }
     }
 
     /// <summary>
@@ -444,14 +506,16 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         activity?.AddTag("consumer_message.type", message.ConsumerType);
 
         var consumerTimeout = _consumerRegistry.ResolveConsumerTimeout(message);
+        CancellationTokenSource? timeoutCancellationToken = null;
+        IServiceScope? scope = null;
         try
         {
             var consumerType = _consumerRegistry.ResolveConsumerType(message);
 
-            using var timeoutCancellationToken = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCancellationToken = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCancellationToken.CancelAfter(TimeSpan.FromSeconds(consumerTimeout));
 
-            using var scope = _scopeFactory.CreateScope();
+            scope = _scopeFactory.CreateScope();
 
             var consumer = scope.ServiceProvider.GetRequiredService(consumerType);
             var context = ConsumeContext.For(message, _consumerRegistry.ResolveConsumerMaxAttempts(message));
@@ -467,13 +531,23 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             }
             catch (TimeoutException ex)
             {
-                // Observe the abandoned task's eventual failure so it isn't reported as unobserved.
-                _ = consuming.ContinueWith(t => _ = t.Exception, CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
+                // The consumer is still running: its scope (DbContext and other services) stays alive until it
+                // finishes, and its eventual failure is observed so it isn't reported as unobserved.
+                var ownedScope = scope;
+                var ownedToken = timeoutCancellationToken;
+                scope = null;
+                timeoutCancellationToken = null;
+                var finished = consuming.ContinueWith(t =>
+                {
+                    _ = t.Exception;
+                    ownedScope.Dispose();
+                    ownedToken.Dispose();
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
                 activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 _logger.ConsumerAbandoned(message.ConsumerType, consumerTimeout);
-                return new ConsumeResult($"Timed out after {consumerTimeout} seconds and did not stop when cancelled.");
+                return new ConsumeResult($"Timed out after {consumerTimeout} seconds and did not stop when cancelled.",
+                    Abandoned: finished);
             }
 
             activity?.SetStatus(ActivityStatusCode.Ok);
@@ -500,6 +574,11 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             _logger.ConsumerMessageFailed(ex, message.Attempts);
             return new ConsumeResult(Describe(ex));
         }
+        finally
+        {
+            scope?.Dispose();
+            timeoutCancellationToken?.Dispose();
+        }
     }
 
     private const int MaxErrorLength = 2000;
@@ -514,7 +593,10 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 /// <summary>The result of running a consumer.</summary>
 /// <param name="Error">A description of the failure, or null.</param>
 /// <param name="WasStopped">The consumer stopped because the processor is stopping, so nothing failed.</param>
-internal readonly record struct ConsumeResult(string? Error, bool WasStopped = false)
+/// <param name="Abandoned">
+///     For a consumer abandoned after its timeout: completes when it actually stops and its scope is disposed.
+/// </param>
+internal readonly record struct ConsumeResult(string? Error, bool WasStopped = false, Task? Abandoned = null)
 {
     public static ConsumeResult Success => new(null);
     public static ConsumeResult Stopped => new(null, true);
