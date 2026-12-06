@@ -36,6 +36,10 @@ internal static partial class AsyncMonolithLog
         Message = "Released message '{MessageId}' for consumer '{ConsumerType}' while stopping; its attempt is not counted.")]
     public static partial void ConsumerMessageReleased(this ILogger logger, string consumerType, string messageId);
 
+    [LoggerMessage(EventId = 11, Level = LogLevel.Warning,
+        Message = "Lost the lease on message '{MessageId}' for consumer '{ConsumerType}': another processor claimed it after the lease expired, so it may have run twice. Check that the consumer finishes within its timeout and that every app instance's clock is synchronised (for example with NTP).")]
+    public static partial void LeaseLost(this ILogger logger, string consumerType, string messageId);
+
     [LoggerMessage(EventId = 6, Level = LogLevel.Error,
         Message = "Schedule '{ScheduleId}' (tag '{Tag}') can't be evaluated and will be checked again in an hour.")]
     public static partial void ScheduleInvalid(this ILogger logger, Exception exception, string scheduleId,
