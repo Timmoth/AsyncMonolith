@@ -184,17 +184,17 @@ public class ConsumerProcessingTests
     }
 
     [Fact]
-    public async Task Oldest_messages_are_processed_first()
+    public async Task Earliest_due_messages_are_processed_first()
     {
         await using var host = await SqliteTestHost.Create(s => s.BatchSize = 1);
         await host.Produce(new OrderedMessage { Name = "newer" });
         await host.Produce(new OrderedMessage { Name = "older" });
 
-        // Make the second message the oldest, so order can't come from insertion or id order.
+        // Make the second message due first, so order can't come from insertion, creation or id order.
         await host.Change(db =>
         {
             var messages = db.ConsumerMessages.ToList();
-            messages.Single(m => m.Payload.Contains("newer", StringComparison.Ordinal)).CreatedAt = host.Now + 10;
+            messages.Single(m => m.Payload.Contains("older", StringComparison.Ordinal)).AvailableAfter = host.Now - 10;
         });
 
         await host.ConsumerProcessor.ProcessBatch(Ct);

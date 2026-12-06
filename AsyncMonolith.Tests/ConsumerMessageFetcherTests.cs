@@ -144,7 +144,7 @@ public class ConsumerMessageFetcherTests : DbTestsBase
 
     [Theory]
     [MemberData(nameof(GetTestDbTypes))]
-    public async Task Fetch_returns_the_oldest_messages_first_with_ties_broken_by_id(DbType dbType)
+    public async Task Fetch_returns_the_earliest_due_messages_first_with_ties_broken_by_id(DbType dbType)
     {
         var dbContainer = GetTestDbContainer(dbType);
         try
@@ -153,12 +153,12 @@ public class ConsumerMessageFetcherTests : DbTestsBase
             var dbContext = serviceProvider.GetRequiredService<TestDbContext>();
             var fetcher = serviceProvider.GetRequiredService<IConsumerMessageFetcher>();
             var now = FakeTime.GetUtcNow().ToUnixTimeSeconds();
-            // Inserted out of order. Due time doesn't affect the order, only creation time and then id.
+            // Inserted out of order. Creation time doesn't affect the order, only due time and then id.
             dbContext.ConsumerMessages.AddRange(
-                Message("d", now - 1, now - 50),
-                Message("c", now - 2, now - 1),
-                Message("b", now - 3, now),
-                Message("a", now - 3, now - 2));
+                Message("d", now - 50, now),
+                Message("c", now - 1, now - 1),
+                Message("b", now - 1, now - 2),
+                Message("a", now, now - 2));
             await dbContext.SaveChangesAsync(Ct);
 
             var fetched = await fetcher.Fetch(dbContext.ConsumerMessages, now, 0, Ct);
@@ -171,11 +171,8 @@ public class ConsumerMessageFetcherTests : DbTestsBase
         }
     }
 
-    // Only PostgreSQL for now: on MySQL, MariaDB and SQL Server the ORDER BY created_at doesn't follow the
-    // (rail_id, available_after) index, so the fetch sorts and locks every due row and a second processor gets
-    // an empty batch until the first commits.
     [Theory]
-    [InlineData(DbType.PostgreSql)]
+    [MemberData(nameof(GetTestDbTypesWithoutEf))]
     public async Task Fetch_skips_rows_locked_by_another_transaction(DbType dbType)
     {
         var dbContainer = GetTestDbContainer(dbType);
