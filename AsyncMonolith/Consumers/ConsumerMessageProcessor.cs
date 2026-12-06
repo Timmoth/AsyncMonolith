@@ -189,19 +189,24 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             var attempts = message.Attempts;
             var leaseUntil = currentTime + _consumerRegistry.ResolveConsumerTimeout(message) + LeaseGracePeriodSeconds;
 
+            // Every attempt was already used, but none recorded an outcome: the processor crashed or stopped, or
+            // the outcome couldn't be saved. Claim it without another attempt so it is poisoned, not run again.
+            var exhausted = attempts >= _consumerRegistry.ResolveConsumerMaxAttempts(message);
+            var nextAttempts = exhausted ? attempts : attempts + 1;
+
             var updated = await dbContext.Set<ConsumerMessage>()
                 .Where(m => m.Id == message.Id && m.AvailableAfter == dueAt && m.Attempts == attempts)
                 .ExecuteUpdateAsync(s => s
-                    .SetProperty(m => m.Attempts, attempts + 1)
+                    .SetProperty(m => m.Attempts, nextAttempts)
                     .SetProperty(m => m.AvailableAfter, leaseUntil), cancellationToken);
             if (updated == 0)
             {
                 continue;
             }
 
-            message.Attempts = attempts + 1;
+            message.Attempts = nextAttempts;
             message.AvailableAfter = leaseUntil;
-            claimed.Add(new ClaimedMessage(message, dueAt));
+            claimed.Add(new ClaimedMessage(message, dueAt, exhausted));
             _metrics.Lag.Record(Math.Max(0, currentTime - dueAt),
                 new KeyValuePair<string, object?>("consumer_type", message.ConsumerType));
         }
@@ -213,7 +218,19 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     private async Task<bool> ProcessAndComplete(ClaimedMessage claimed, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        var error = await Process(claimed.Message, cancellationToken);
+        string? error;
+        if (claimed.Exhausted)
+        {
+            _logger.ConsumerMessageNeverCompleted(claimed.Message.ConsumerType, claimed.Message.Id,
+                claimed.Message.Attempts);
+            error = $"Processing did not complete after {claimed.Message.Attempts} attempts: the processor stopped " +
+                    "or crashed, or the outcome could not be saved, before the lease expired.";
+        }
+        else
+        {
+            error = await Process(claimed.Message, cancellationToken);
+        }
+
         var duration = Stopwatch.GetElapsedTime(started);
 
         // Record the outcome even when stopping, so the attempt isn't left waiting for its lease to expire.
@@ -280,22 +297,34 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 
     private static Activity? StartActivity(ConsumerMessage message)
     {
-        if (string.IsNullOrEmpty(message.TraceId) || string.IsNullOrEmpty(message.SpanId))
+        if (ParentContext(message) is not { } activityContext)
         {
             return AsyncMonolithInstrumentation.ActivitySource.StartActivity(
                 AsyncMonolithInstrumentation.ProcessConsumerMessageActivity,
                 kind: ActivityKind.Internal);
         }
 
-        var activityContext = new ActivityContext(
-            ActivityTraceId.CreateFromString(message.TraceId),
-            ActivitySpanId.CreateFromString(message.SpanId),
-            ActivityTraceFlags.Recorded);
-
         return AsyncMonolithInstrumentation.ActivitySource.StartActivity(
                 AsyncMonolithInstrumentation.ProcessConsumerMessageActivity,
                 parentContext: activityContext,
                 kind: ActivityKind.Internal);
+    }
+
+    /// <summary>
+    ///     The producer's trace context, or null if the message has none or it isn't valid (for example a row
+    ///     written by hand), so a bad value never stops the message being processed.
+    /// </summary>
+    internal static ActivityContext? ParentContext(ConsumerMessage message)
+    {
+        if (message.TraceId is not { Length: 32 } traceId || message.SpanId is not { Length: 16 } spanId ||
+            !traceId.All(char.IsAsciiHexDigitLower) || !spanId.All(char.IsAsciiHexDigitLower) ||
+            traceId.All(c => c == '0') || spanId.All(c => c == '0'))
+        {
+            return null;
+        }
+
+        return new ActivityContext(ActivityTraceId.CreateFromString(traceId),
+            ActivitySpanId.CreateFromString(spanId), ActivityTraceFlags.Recorded);
     }
 
     /// <summary>
@@ -378,4 +407,8 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 ///     A message claimed by a processor: the message (attempt counted, lease in AvailableAfter) and the time it
 ///     became due before it was leased.
 /// </summary>
-internal sealed record ClaimedMessage(ConsumerMessage Message, long DueAt);
+/// <remarks>
+///     <paramref name="Exhausted" /> marks a message that had already used every attempt without an outcome being
+///     recorded. It is poisoned without running the consumer again.
+/// </remarks>
+internal sealed record ClaimedMessage(ConsumerMessage Message, long DueAt, bool Exhausted = false);
