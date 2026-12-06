@@ -15,13 +15,13 @@ namespace AsyncMonolith.Database;
 internal sealed class ConsumerMessageFetcher(IOptions<AsyncMonolithOptions> options) : IConsumerMessageFetcher
 {
     private const string PostgreSql =
-        "SELECT * FROM {table} WHERE available_after <= {0} AND rail_id = {1} ORDER BY created_at, id LIMIT {2} FOR UPDATE SKIP LOCKED";
+        "SELECT * FROM {table} WHERE available_after <= {0} AND rail_id = {1} ORDER BY available_after, id LIMIT {2} FOR UPDATE SKIP LOCKED";
 
     private const string SqlServer =
-        "SELECT TOP ({2}) * FROM {table} WITH (ROWLOCK, UPDLOCK, READPAST) WHERE available_after <= {0} AND rail_id = {1} ORDER BY created_at, id";
+        "SELECT TOP ({2}) * FROM {table} WITH (ROWLOCK, UPDLOCK, READPAST) WHERE available_after <= {0} AND rail_id = {1} ORDER BY available_after, id";
 
     private const string MySql =
-        "SELECT * FROM {table} WHERE available_after <= {0} AND rail_id = {1} ORDER BY created_at, id LIMIT {2} FOR UPDATE SKIP LOCKED";
+        "SELECT * FROM {table} WHERE available_after <= {0} AND rail_id = {1} ORDER BY available_after, id LIMIT {2} FOR UPDATE SKIP LOCKED";
 
     public Task<List<ConsumerMessage>> Fetch(DbSet<ConsumerMessage> consumerSet, long currentTime, int railId,
         CancellationToken cancellationToken = default)
@@ -39,7 +39,7 @@ internal sealed class ConsumerMessageFetcher(IOptions<AsyncMonolithOptions> opti
         {
             return consumerSet
                 .Where(m => m.AvailableAfter <= currentTime && m.RailId == railId)
-                .OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
+                .OrderBy(m => m.AvailableAfter).ThenBy(m => m.Id)
                 .Take(batchSize)
                 .ToListAsync(cancellationToken);
         }

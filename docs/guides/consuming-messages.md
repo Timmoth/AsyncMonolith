@@ -33,10 +33,13 @@ public class DeleteUsersPosts : IConsumer<UserDeleted>
 
 ## Ordering
 
-Messages are taken roughly oldest first, but **delivery order is not guaranteed**:
+Messages are taken in the order they became due (`available_after`), but **delivery order is not guaranteed**:
 
-- `created_at` is stored in whole seconds. Messages created in the same second are taken in `id` order, and ids are random, so their order is effectively arbitrary.
-- A failed message is retried later, after messages that were created after it.
+- `available_after` is stored in whole seconds. Messages due in the same second are taken in `id` order, and ids are random, so their order is effectively arbitrary.
+- A failed message is retried once its retry delay has passed, after messages that became due before then.
+- A delayed message (`Produce(payload, delay)`) is taken when it becomes due, after older messages that were due earlier, and before newer ones that become due later.
+
+Taking messages in due order follows the `(rail_id, available_after)` index, so a fetch locks only the batch it returns and several processors take different batches at the same time.
 - Messages in a batch run in parallel by default. `[ConsumerExecutionMode(ConsumerExecutionMode.Sequential)]` only runs one consumer's messages one at a time **within a batch on one processor**. It doesn't order them across batches, retries, rails or app instances.
 
 Design consumers so the order of messages doesn't matter, for example by checking the current state of the data rather than relying on earlier messages having run.
