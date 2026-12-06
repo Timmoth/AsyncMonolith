@@ -27,6 +27,7 @@ nav:
       - Consuming messages: guides/consuming-messages.md
       - Changing messages: guides/changing-messages.md
       - Opentelemetry: guides/opentelemetry.md
+      - Migrating to or from MassTransit / Hangfire: guides/migrating.md
 
   - Posts:
       - What is the Transactional Outbox?: posts/transactional-outbox.md
