@@ -100,6 +100,59 @@ public class RobustnessTests
     }
 
     [Fact]
+    public async Task A_message_whose_processor_crashed_on_every_attempt_is_poisoned_not_run_again()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 2);
+        await host.Produce(new SingleConsumerMessage { Name = "crashes the process" });
+
+        // Each attempt is claimed, then the process dies before recording an outcome, so the lease runs out.
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            (await host.ConsumerProcessor.ClaimBatch(Ct)).ShouldHaveSingleItem();
+            host.Time.Advance(TimeSpan.FromMinutes(5));
+        }
+
+        (await host.ConsumerMessages()).ShouldHaveSingleItem().Attempts.ShouldBe(2);
+
+        await host.ConsumerProcessor.ProcessBatch(Ct);
+
+        host.Invocations.GetInvocationCount(nameof(SingleConsumer)).ShouldBe(0);
+        (await host.ConsumerMessages()).ShouldBeEmpty();
+        var poisoned = (await host.PoisonedMessages()).ShouldHaveSingleItem();
+        poisoned.Attempts.ShouldBe(2);
+        poisoned.LastError.ShouldNotBeNull().ShouldContain("did not complete after 2 attempts");
+    }
+
+    [Theory]
+    [InlineData("not-a-trace-id", "0123456789abcdef")]
+    [InlineData("0123456789abcdef0123456789abcdef", "nope")]
+    [InlineData("0123456789ABCDEF0123456789ABCDEF", "0123456789abcdef")]
+    [InlineData("0123456789abcdef0123456789abcdeg", "0123456789abcdef")]
+    public async Task A_malformed_stored_trace_context_does_not_stop_the_message_being_consumed(string traceId,
+        string spanId)
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = s => s.Name == AsyncMonolithInstrumentation.ActivitySourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded
+        };
+        ActivitySource.AddActivityListener(listener);
+        await using var host = await SqliteTestHost.Create();
+        await host.Produce(new SingleConsumerMessage { Name = "hand edited" });
+        await host.Change(db =>
+        {
+            var message = db.ConsumerMessages.Single();
+            message.TraceId = traceId;
+            message.SpanId = spanId;
+        });
+
+        (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(1);
+
+        host.Invocations.GetInvocationCount(nameof(SingleConsumer)).ShouldBe(1);
+        (await host.ConsumerMessages()).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_message_whose_lease_was_lost_is_not_poisoned_by_the_old_processor()
     {
         await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
