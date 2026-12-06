@@ -145,13 +145,23 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             }
             else
             {
-                // Sequential: one message at a time in order
+                // Sequential: one message at a time in order. Each message's lease is renewed just before it
+                // starts, so a message queued behind slow ones still has its full timeout once it runs.
                 tasks.Add(Task.Run(async () =>
                 {
                     var results = new List<bool>();
-                    foreach (var message in group)
+                    for (var i = 0; i < group.Count; i++)
                     {
-                        results.Add(await ProcessAndComplete(message, cancellationToken));
+                        if (i > 0 && !await RenewLease(group[i], cancellationToken))
+                        {
+                            // Another processor claimed it after its lease ran out: it is that processor's now.
+                            _metrics.RecordOutcome(group[i].Message.ConsumerType, MessageOutcome.LeaseLost,
+                                TimeSpan.Zero);
+                            results.Add(false);
+                            continue;
+                        }
+
+                        results.Add(await ProcessAndComplete(group[i], cancellationToken));
                     }
 
                     return results;
@@ -183,11 +193,12 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         // Claim each message only if it is unchanged since it was read. Another processor (in this app or another
         // instance) that claimed it first has changed its attempts and due time, so the update matches nothing.
         var claimed = new List<ClaimedMessage>(messages.Count);
+        var queuedBehind = new Dictionary<string, int>();
         foreach (var message in messages)
         {
             var dueAt = message.AvailableAfter;
             var attempts = message.Attempts;
-            var leaseUntil = currentTime + _consumerRegistry.ResolveConsumerTimeout(message) + LeaseGracePeriodSeconds;
+            var leaseUntil = currentTime + LeaseSeconds(message, QueuePosition(message, queuedBehind));
 
             // Every attempt was already used, but none recorded an outcome: the processor crashed or stopped, or
             // the outcome couldn't be saved. Claim it without another attempt so it is poisoned, not run again.
@@ -213,6 +224,58 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 
         await transaction.CommitAsync(cancellationToken);
         return claimed;
+    }
+
+    /// <summary>
+    ///     How many messages of the same sequential consumer were claimed ahead of this one in the batch, and so
+    ///     run before it. Zero for parallel consumers, whose messages all start at once.
+    /// </summary>
+    private int QueuePosition(ConsumerMessage message, Dictionary<string, int> queuedBehind)
+    {
+        if (_consumerRegistry.ResolveConsumerExecutionMode(message.ConsumerType) != ConsumerExecutionMode.Sequential)
+        {
+            return 0;
+        }
+
+        var position = queuedBehind.GetValueOrDefault(message.ConsumerType);
+        queuedBehind[message.ConsumerType] = position + 1;
+        return position;
+    }
+
+    /// <summary>
+    ///     The lease for a message with <paramref name="queuePosition" /> messages ahead of it: long enough for each
+    ///     of them to time out and be abandoned, then for this one to run to its own timeout.
+    /// </summary>
+    internal long LeaseSeconds(ConsumerMessage message, int queuePosition)
+    {
+        var timeout = _consumerRegistry.ResolveConsumerTimeout(message);
+        return timeout + LeaseGracePeriodSeconds +
+               (long)queuePosition * (timeout + (long)Math.Ceiling(AbandonGracePeriod.TotalSeconds));
+    }
+
+    /// <summary>
+    ///     Renews a claimed message's lease from now, if it still holds it. A message that waited behind others
+    ///     in a sequential group would otherwise start with part of its lease already gone.
+    /// </summary>
+    /// <returns>False if another processor has claimed the message since.</returns>
+    internal async Task<bool> RenewLease(ClaimedMessage claimed, CancellationToken cancellationToken)
+    {
+        var message = claimed.Message;
+        var heldUntil = message.AvailableAfter;
+        var leaseUntil = _timeProvider.GetUtcNow().ToUnixTimeSeconds() + LeaseSeconds(message, 0);
+
+        using var scope = _scopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
+        var updated = await dbContext.Set<ConsumerMessage>()
+            .Where(m => m.Id == message.Id && m.AvailableAfter == heldUntil)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.AvailableAfter, leaseUntil), cancellationToken);
+        if (updated == 0)
+        {
+            return false;
+        }
+
+        message.AvailableAfter = leaseUntil;
+        return true;
     }
 
     private async Task<bool> ProcessAndComplete(ClaimedMessage claimed, CancellationToken cancellationToken)
