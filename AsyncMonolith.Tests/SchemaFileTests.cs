@@ -63,6 +63,7 @@ public partial class SchemaFileTests
         {
             "asyncmonolith_postgresql.sql" => builder.UseNpgsql("Host=unused").Options,
             "asyncmonolith_mssql.sql" => builder.UseSqlServer("Server=unused").Options,
+            "asyncmonolith_oracle.sql" => builder.UseOracle("Data Source=unused").Options,
             _ => builder.UseMySQL("Server=unused").Options
         });
     }
@@ -72,6 +73,8 @@ public partial class SchemaFileTests
     {
         "asyncmonolith_postgresql.sql" => "text",
         "asyncmonolith_mssql.sql" => "NVARCHAR(MAX)",
+        // Oracle's unbounded strings default to NVARCHAR2(2000).
+        "asyncmonolith_oracle.sql" => "NCLOB",
         // TEXT holds at most 64 KB on MySQL and MariaDB: larger payloads fail, or are silently truncated.
         _ => "LONGTEXT"
     };
