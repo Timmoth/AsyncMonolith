@@ -240,7 +240,8 @@ public class ConsumerMessageProcessorTests : DbTestsBase
 
                 await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
                 message = await dbContext.ConsumerMessages.SingleAsync(TestContext.Current.CancellationToken);
-                message.Attempts = 10;
+                // One attempt left (MaxAttempts defaults to 5): the last attempt fails and poisons the message.
+                message.Attempts = 4;
                 await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
             }
 
