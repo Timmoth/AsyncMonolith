@@ -2,6 +2,7 @@ Make sure to check this table before updating the nuget package in your solution
 
 | Version | Description                                | Migration Required |
 |---------|--------------------------------------------|--------------------|
+| 11.1.0  | Oracle support, safer shutdown and multi-instance fixes (see below) | No |
 | 11.0.0  | One package, multi-instance-safe processing, new consumer and options APIs (see below) | Yes |
 | 8.0.6   | Added ConsumerAttempts override attribute  | No                 |
 | 8.0.5   | Bundle debug symbols with nuget package    | No                 |
@@ -14,6 +15,25 @@ Make sure to check this table before updating the nuget package in your solution
 
 ***If you're not using EF migrations, see [Managing the schema without EF migrations](guides/schema-without-migrations.md), which includes the SQL to upgrade to 11.0.0.***
 
+
+## 11.1.0
+
+Adds Oracle support and fixes found running several instances against real databases. No API changes and no migration for EF Core users.
+
+**Schema.** If you manage the MySQL or MariaDB schema by hand from the 11.0.0 scripts, widen `payload` and `last_error` from `TEXT` (capped at 64 KB) to `LONGTEXT`; see [Managing the schema without EF migrations](guides/schema-without-migrations.md). EF migrations already use `LONGTEXT`.
+
+**Changes**
+- Oracle (`Oracle.EntityFrameworkCore`) is supported, with row locking, an Oracle schema script and integration tests. Payloads and errors map to `NCLOB`.
+- Consumer messages are fetched in the order they became due (`available_after`, then id), following the index. On MySQL, MariaDB and SQL Server a fetch now locks only its batch, so several instances share the work instead of one blocking the others.
+- Graceful shutdown waits for running consumers, and releases in-flight and not-yet-started messages without counting an attempt, so a deploy no longer poisons healthy messages.
+- A consumer abandoned after its timeout keeps its DI scope and lease until it actually stops, and only then is it retried. The new `async_monolith.consumers.abandoned` up-down counter shows how many are still running.
+- Sequential messages' leases are renewed before they start.
+- A message that used every attempt without an outcome (for example after a crash) is poisoned instead of being claimed forever. A malformed stored trace id no longer fails the message.
+- `EnsureSchedule` gives a new schedule an id derived from its tag, so instances starting together create it once rather than once each. The losers' `SaveChanges` throws a `DbUpdateException` that can be ignored.
+- Poisoned message `Retry`/`RetryAll` skip messages superseded by a pending one with the same deduplication key, and `RetryAll` works in batches of 500.
+- A lost lease is logged as a warning. Keep instances' clocks in sync.
+- Invalid `[ConsumerTimeout]`, `[ConsumerAttempts]` and `[ConsumerRailId]` values fail at startup.
+- The SQL schema scripts no longer include the example app's `submitted_values` table.
 
 ## 11.0.0
 
