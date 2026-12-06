@@ -2,8 +2,9 @@
 using AsyncMonolith.Producers;
 using AsyncMonolith.Tests.Infra;
 using AsyncMonolith.Utilities;
-using Shouldly;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
 
 namespace AsyncMonolith.Tests;
 
@@ -90,6 +91,128 @@ public class ConsumerMessageFetcherTests : DbTestsBase
             rail0Messages.Single().ConsumerType.ShouldBe(nameof(RailConsumer0));
             rail1Messages.Single().ConsumerType.ShouldBe(nameof(RailConsumer1));
             rail2Messages.Single().ConsumerType.ShouldBe(nameof(RailConsumer2));
+        }
+        finally
+        {
+            await dbContainer.DisposeAsync();
+        }
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static ConsumerMessage Message(string id, long createdAt, long availableAfter, int railId = 0) => new()
+    {
+        Id = id,
+        CreatedAt = createdAt,
+        AvailableAfter = availableAfter,
+        Attempts = 0,
+        ConsumerType = nameof(SingleConsumer),
+        PayloadType = nameof(SingleConsumerMessage),
+        Payload = "{}",
+        DeduplicationKey = id,
+        RailId = railId,
+        TraceId = null,
+        SpanId = null
+    };
+
+    [Theory]
+    [MemberData(nameof(GetTestDbTypes))]
+    public async Task Fetch_returns_only_messages_that_are_due(DbType dbType)
+    {
+        var dbContainer = GetTestDbContainer(dbType);
+        try
+        {
+            var serviceProvider = await Setup(dbContainer);
+            var dbContext = serviceProvider.GetRequiredService<TestDbContext>();
+            var fetcher = serviceProvider.GetRequiredService<IConsumerMessageFetcher>();
+            var now = FakeTime.GetUtcNow().ToUnixTimeSeconds();
+            dbContext.ConsumerMessages.AddRange(
+                Message("past", now - 100, now - 10),
+                Message("now", now - 100, now),
+                Message("future", now - 100, now + 1));
+            await dbContext.SaveChangesAsync(Ct);
+
+            var fetched = await fetcher.Fetch(dbContext.ConsumerMessages, now, 0, Ct);
+
+            fetched.Select(m => m.Id).Order().ShouldBe(["now", "past"]);
+        }
+        finally
+        {
+            await dbContainer.DisposeAsync();
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(GetTestDbTypes))]
+    public async Task Fetch_returns_the_oldest_messages_first_with_ties_broken_by_id(DbType dbType)
+    {
+        var dbContainer = GetTestDbContainer(dbType);
+        try
+        {
+            var serviceProvider = await Setup(dbContainer, new AsyncMonolithOptions { BatchSize = 3 });
+            var dbContext = serviceProvider.GetRequiredService<TestDbContext>();
+            var fetcher = serviceProvider.GetRequiredService<IConsumerMessageFetcher>();
+            var now = FakeTime.GetUtcNow().ToUnixTimeSeconds();
+            // Inserted out of order. Due time doesn't affect the order, only creation time and then id.
+            dbContext.ConsumerMessages.AddRange(
+                Message("d", now - 1, now - 50),
+                Message("c", now - 2, now - 1),
+                Message("b", now - 3, now),
+                Message("a", now - 3, now - 2));
+            await dbContext.SaveChangesAsync(Ct);
+
+            var fetched = await fetcher.Fetch(dbContext.ConsumerMessages, now, 0, Ct);
+
+            fetched.Select(m => m.Id).ShouldBe(["a", "b", "c"]);
+        }
+        finally
+        {
+            await dbContainer.DisposeAsync();
+        }
+    }
+
+    // Only PostgreSQL for now: on MySQL, MariaDB and SQL Server the ORDER BY created_at doesn't follow the
+    // (rail_id, available_after) index, so the fetch sorts and locks every due row and a second processor gets
+    // an empty batch until the first commits.
+    [Theory]
+    [InlineData(DbType.PostgreSql)]
+    public async Task Fetch_skips_rows_locked_by_another_transaction(DbType dbType)
+    {
+        var dbContainer = GetTestDbContainer(dbType);
+        try
+        {
+            var serviceProvider = await Setup(dbContainer, new AsyncMonolithOptions { BatchSize = 2 });
+            var fetcher = serviceProvider.GetRequiredService<IConsumerMessageFetcher>();
+            var now = FakeTime.GetUtcNow().ToUnixTimeSeconds();
+            using (var seed = serviceProvider.CreateScope())
+            {
+                var db = seed.ServiceProvider.GetRequiredService<TestDbContext>();
+                db.ConsumerMessages.AddRange(Message("a", now - 4, now), Message("b", now - 3, now),
+                    Message("c", now - 2, now), Message("d", now - 1, now));
+                await db.SaveChangesAsync(Ct);
+            }
+
+            using var firstScope = serviceProvider.CreateScope();
+            using var secondScope = serviceProvider.CreateScope();
+            var first = firstScope.ServiceProvider.GetRequiredService<TestDbContext>();
+            var second = secondScope.ServiceProvider.GetRequiredService<TestDbContext>();
+            await using var firstTransaction = await first.Database.BeginTransactionAsync(Ct);
+            await using var secondTransaction = await second.Database.BeginTransactionAsync(Ct);
+
+            // Two processors fetching at once: the second skips the rows the first has locked.
+            var firstBatch = await fetcher.Fetch(first.ConsumerMessages, now, 0, Ct);
+            var secondBatch = await fetcher.Fetch(second.ConsumerMessages, now, 0, Ct);
+
+            firstBatch.Select(m => m.Id).ShouldBe(["a", "b"]);
+            secondBatch.Select(m => m.Id).ShouldBe(["c", "d"]);
+
+            // Once the first transaction ends, its rows can be fetched again.
+            await firstTransaction.RollbackAsync(Ct);
+            await secondTransaction.RollbackAsync(Ct);
+            using var thirdScope = serviceProvider.CreateScope();
+            var third = thirdScope.ServiceProvider.GetRequiredService<TestDbContext>();
+            await using var thirdTransaction = await third.Database.BeginTransactionAsync(Ct);
+            (await fetcher.Fetch(third.ConsumerMessages, now, 0, Ct)).Select(m => m.Id).ShouldBe(["a", "b"]);
         }
         finally
         {
