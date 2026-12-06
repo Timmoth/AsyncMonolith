@@ -21,6 +21,7 @@ nav:
   - Demo App ✨: demo.md
   - Contributing 🙏: contributing.md
   - Tests 🐞: tests.md
+  - Benchmarks ⏱️: benchmarks.md
   - Guides:
       - Producing messages: guides/producing-messages.md
       - Scheduling messages: guides/scheduling-messages.md
