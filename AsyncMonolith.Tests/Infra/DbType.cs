@@ -7,4 +7,5 @@ public enum DbType
     MySql = 2,
     MsSql = 3,
     MariaDb = 4,
+    Oracle = 5,
 }

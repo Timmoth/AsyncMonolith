@@ -32,6 +32,8 @@
     <PackageVersion Include="Testcontainers.MsSql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.MySql" Version="4.17.0" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.Oracle" Version="4.17.0" />
+    <PackageVersion Include="Oracle.EntityFrameworkCore" Version="10.23.26400" />
   </ItemGroup>
 
   <!-- Benchmarks -->

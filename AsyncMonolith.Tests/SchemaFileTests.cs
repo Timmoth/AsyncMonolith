@@ -16,7 +16,8 @@ public partial class SchemaFileTests
         "asyncmonolith_postgresql.sql",
         "asyncmonolith_mssql.sql",
         "asyncmonolith_mysql.sql",
-        "asyncmonolith_mariadb.sql"
+        "asyncmonolith_mariadb.sql",
+        "asyncmonolith_oracle.sql"
     };
 
     private static string SchemaPath(string file)
@@ -31,7 +32,7 @@ public partial class SchemaFileTests
         return Path.Combine(directory.FullName, "Schemas", file);
     }
 
-    [GeneratedRegex(@"CREATE TABLE\s+(\w+)\s*\((.*?)\n\);", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"CREATE TABLE\s+""?(\w+)""?\s*\((.*?)\n\);", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex CreateTable();
 
     // A column definition: a name followed by a type, such as VARCHAR(255) or NVARCHAR(MAX). Constraint lines are
@@ -62,6 +63,7 @@ public partial class SchemaFileTests
         {
             "asyncmonolith_postgresql.sql" => builder.UseNpgsql("Host=unused").Options,
             "asyncmonolith_mssql.sql" => builder.UseSqlServer("Server=unused").Options,
+            "asyncmonolith_oracle.sql" => builder.UseOracle("Data Source=unused").Options,
             _ => builder.UseMySQL("Server=unused").Options
         });
     }
@@ -71,6 +73,8 @@ public partial class SchemaFileTests
     {
         "asyncmonolith_postgresql.sql" => "text",
         "asyncmonolith_mssql.sql" => "NVARCHAR(MAX)",
+        // Oracle's unbounded strings default to NVARCHAR2(2000).
+        "asyncmonolith_oracle.sql" => "NCLOB",
         // TEXT holds at most 64 KB on MySQL and MariaDB: larger payloads fail, or are silently truncated.
         _ => "LONGTEXT"
     };
@@ -167,7 +171,9 @@ public partial class SchemaFileTests
             var columns = string.Join(", ", index.Properties.Select(p => p.GetColumnName()));
             var table = index.DeclaringEntityType.GetTableName();
             sql.ShouldContain($"{index.GetDatabaseName()}", customMessage: $"{file} should create {index.GetDatabaseName()}");
-            sql.ShouldContain($"ON {table} ({columns})", customMessage: $"{file} should index {table} ({columns})");
+            // Oracle's script quotes every identifier.
+            sql.Replace("\"", "", StringComparison.Ordinal).ShouldContain($"ON {table} ({columns})",
+                customMessage: $"{file} should index {table} ({columns})");
         }
     }
 }

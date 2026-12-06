@@ -29,12 +29,13 @@ public class ScheduledMessageFetcherTests : DbTestsBase
                 dbContext.ScheduledMessages.Add(new ScheduledMessage
                 {
                     AvailableAfter = FakeTime.GetUtcNow().ToUnixTimeSeconds(),
-                    CronExpression = "",
-                    CronTimeZone = "",
+                    // Not empty strings: Oracle stores '' as NULL.
+                    CronExpression = "* * * * *",
+                    CronTimeZone = "UTC",
                     Id = idGenerator.GenerateId(),
-                    Payload = "",
-                    PayloadType = "",
-                    Tag = ""
+                    Payload = "{}",
+                    PayloadType = "payload",
+                    Tag = "tag"
                 });
             }
 
