@@ -8,9 +8,9 @@ namespace AsyncMonolith.Consumers;
 ///     Represents a factory for creating and managing consumer message processors.
 /// </summary>
 /// <typeparam name="T">The type of the DbContext used by the consumer message processors.</typeparam>
-internal sealed class ConsumerMessageProcessorFactory<T> : IHostedService where T : DbContext
+internal sealed class ConsumerMessageProcessorFactory<T> : IHostedService, IDisposable where T : DbContext
 {
-    private readonly List<IHostedService> _hostedServices;
+    private readonly List<ConsumerMessageProcessor<T>> _hostedServices;
     private readonly int[] _instances;
     private readonly IServiceProvider _serviceProvider;
 
@@ -23,7 +23,7 @@ internal sealed class ConsumerMessageProcessorFactory<T> : IHostedService where 
     {
         _serviceProvider = serviceProvider;
         _instances = instances;
-        _hostedServices = new List<IHostedService>();
+        _hostedServices = new List<ConsumerMessageProcessor<T>>();
     }
 
     /// <summary>
@@ -45,11 +45,21 @@ internal sealed class ConsumerMessageProcessorFactory<T> : IHostedService where 
     ///     Stops the consumer message processors asynchronously.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token to stop the operation.</param>
-    public async Task StopAsync(CancellationToken cancellationToken)
+    /// <remarks>
+    ///     Every rail is signalled to stop at once, so no rail keeps claiming new batches while another drains,
+    ///     and they all share the host's shutdown timeout.
+    /// </remarks>
+    public Task StopAsync(CancellationToken cancellationToken) =>
+        Task.WhenAll(_hostedServices.Select(s => s.StopAsync(cancellationToken)));
+
+    /// <summary>Disposes the consumer message processors.</summary>
+    public void Dispose()
     {
         foreach (var hostedService in _hostedServices)
         {
-            await hostedService.StopAsync(cancellationToken);
+            hostedService.Dispose();
         }
+
+        _hostedServices.Clear();
     }
 }

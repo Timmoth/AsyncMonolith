@@ -399,6 +399,42 @@ public class ConsumerProcessingTests
         (await host.ConsumerMessages()).ShouldHaveSingleItem().Payload.ShouldContain("next");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Stopping_waits_for_running_consumers_and_records_what_they_finish(bool sequential)
+    {
+        await using var host = await SqliteTestHost.Create(fileDatabase: true);
+        if (sequential)
+        {
+            await host.Produce(new SequentialHookMessage { Name = "running" });
+        }
+        else
+        {
+            await host.Produce(new ParallelHookMessage { Name = "running" });
+        }
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = async _ =>
+        {
+            started.SetResult();
+            // Finishes its work shortly after shutdown begins, without checking its token.
+            await finish.Task;
+        };
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        var batch = host.ConsumerProcessor.ProcessBatch(stopping.Token);
+        await started.Task.WaitAsync(Ct);
+        await stopping.CancelAsync();
+        await Task.Delay(TimeSpan.FromMilliseconds(200), Ct);
+
+        batch.IsCompleted.ShouldBeFalse("the batch must wait for its running consumer");
+        finish.SetResult();
+        (await batch.WaitAsync(TimeSpan.FromSeconds(10), Ct)).ShouldBe(1);
+        (await host.ConsumerMessages()).ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Consumer_that_writes_to_the_database_succeeds_on_sqlite()
     {

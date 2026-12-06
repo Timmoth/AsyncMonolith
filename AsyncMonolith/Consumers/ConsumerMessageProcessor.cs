@@ -138,10 +138,9 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 
             if (executionMode == ConsumerExecutionMode.Parallel)
             {
-                // Parallel: all messages in the group are processed concurrently
-                tasks.Add(Task.WhenAll(group.Select(m => ProcessAndComplete(m, cancellationToken)))
-                    .ContinueWith(t => t.Result.ToList(), cancellationToken, TaskContinuationOptions.None,
-                        TaskScheduler.Default));
+                // Parallel: all messages in the group are processed concurrently. Awaited rather than continued
+                // with the stopping token, so the batch never finishes while one of its consumers is still running.
+                tasks.Add(ProcessParallel(group, cancellationToken));
             }
             else
             {
@@ -165,7 +164,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
                     }
 
                     return results;
-                }, cancellationToken));
+                }, CancellationToken.None));
             }
         }
 
@@ -225,6 +224,9 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         await transaction.CommitAsync(cancellationToken);
         return claimed;
     }
+
+    private async Task<List<bool>> ProcessParallel(List<ClaimedMessage> group, CancellationToken cancellationToken) =>
+        (await Task.WhenAll(group.Select(m => ProcessAndComplete(m, cancellationToken)))).ToList();
 
     /// <summary>
     ///     How many messages of the same sequential consumer were claimed ahead of this one in the batch, and so
@@ -422,9 +424,10 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             try
             {
                 // Don't wait indefinitely for a consumer that ignores its cancellation token: it would hold up its
-                // rail, and its lease would expire while it ran.
+                // rail, and its lease would expire while it ran. Shutdown doesn't stop the wait: the consumer's
+                // token is cancelled, and it is given the rest of its timeout to stop before its scope is disposed.
                 await consuming.WaitAsync(TimeSpan.FromSeconds(consumerTimeout) + AbandonGracePeriod,
-                    cancellationToken);
+                    CancellationToken.None);
             }
             catch (TimeoutException ex)
             {

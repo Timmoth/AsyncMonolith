@@ -157,3 +157,22 @@ public class SequentialHookConsumer(ConsumerHook hook, TestConsumerInvocations i
         }
     }
 }
+
+public class ParallelHookMessage : IConsumerPayload
+{
+    [JsonPropertyName("name")] public required string Name { get; set; }
+}
+
+[ConsumerExecutionMode(ConsumerExecutionMode.Parallel)]
+public class ParallelHookConsumer(ConsumerHook hook, TestConsumerInvocations invocations)
+    : IConsumer<ParallelHookMessage>
+{
+    public async Task Consume(ParallelHookMessage payload, ConsumeContext context, CancellationToken cancellationToken)
+    {
+        invocations.Increment($"{nameof(ParallelHookConsumer)}:{payload.Name}");
+        if (hook.OnConsume is { } onConsume)
+        {
+            await onConsume(payload.Name);
+        }
+    }
+}
