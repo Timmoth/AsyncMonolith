@@ -25,6 +25,13 @@ public interface IScheduleService
     ///     recalculated. Extra schedules with the same tag are deleted. Changes are tracked, not saved: call
     ///     SaveChanges on your DbContext.
     /// </summary>
+    /// <remarks>
+    ///     A schedule created here has an id derived from the tag. If several instances start at once and each
+    ///     creates the schedule, only the first SaveChanges succeeds; the others throw a
+    ///     <see cref="Microsoft.EntityFrameworkCore.DbUpdateException" /> for the duplicate key. The schedule exists
+    ///     either way, so that exception can be ignored, or EnsureSchedule called again in a new scope to apply
+    ///     this instance's payload.
+    /// </remarks>
     /// <typeparam name="TPayload">The type of the message payload.</typeparam>
     /// <param name="message">The message payload.</param>
     /// <param name="cronExpression">A cron expression with 5 fields, or 6 with seconds first.</param>
