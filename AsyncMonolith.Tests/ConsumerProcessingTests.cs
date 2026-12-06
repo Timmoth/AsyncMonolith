@@ -1,6 +1,7 @@
 using AsyncMonolith.Consumers;
 using AsyncMonolith.Tests.Infra;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace AsyncMonolith.Tests;
@@ -408,10 +409,15 @@ public class ConsumerProcessingTests
             }
         };
 
+        var logs = new CapturingLoggerProvider();
+        host.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+
         (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(1);
 
         host.Invocations.GetInvocationCount($"{nameof(SequentialHookConsumer)}:slow").ShouldBe(1);
         host.Invocations.GetInvocationCount($"{nameof(SequentialHookConsumer)}:next").ShouldBe(0);
+        logs.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.StartsWith("Lost the lease on message",
+            StringComparison.Ordinal));
         (await host.ConsumerMessages()).ShouldHaveSingleItem().Payload.ShouldContain("next");
     }
 

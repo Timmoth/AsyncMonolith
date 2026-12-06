@@ -180,8 +180,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
                             !await RenewLease(group[i], CancellationToken.None))
                         {
                             // Another processor claimed it after its lease ran out: it is that processor's now.
-                            _metrics.RecordOutcome(group[i].Message.ConsumerType, MessageOutcome.LeaseLost,
-                                TimeSpan.Zero);
+                            RecordOutcome(group[i], MessageOutcome.LeaseLost, TimeSpan.Zero);
                             results.Add(false);
                             continue;
                         }
@@ -342,8 +341,20 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         var outcome = result.WasStopped
             ? await Release(claimed, CancellationToken.None)
             : await Complete(claimed, result.Error is null, CancellationToken.None, result.Error);
-        _metrics.RecordOutcome(claimed.Message.ConsumerType, outcome, duration);
+        RecordOutcome(claimed, outcome, duration);
         return outcome == MessageOutcome.Consumed;
+    }
+
+    private void RecordOutcome(ClaimedMessage claimed, MessageOutcome outcome, TimeSpan duration)
+    {
+        if (outcome == MessageOutcome.LeaseLost)
+        {
+            // Leases are times from this instance's clock: a lease lost to another instance usually means the
+            // consumer outran its timeout, or the instances' clocks disagree.
+            _logger.LeaseLost(claimed.Message.ConsumerType, claimed.Message.Id);
+        }
+
+        _metrics.RecordOutcome(claimed.Message.ConsumerType, outcome, duration);
     }
 
     private void TrackAbandoned(ClaimedMessage claimed, string error, Task stillRunning, long started)
@@ -361,7 +372,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             {
                 await stillRunning;
                 var outcome = await Complete(claimed, false, CancellationToken.None, error);
-                _metrics.RecordOutcome(message.ConsumerType, outcome, Stopwatch.GetElapsedTime(started));
+                RecordOutcome(claimed, outcome, Stopwatch.GetElapsedTime(started));
             }
             catch (Exception ex)
             {
