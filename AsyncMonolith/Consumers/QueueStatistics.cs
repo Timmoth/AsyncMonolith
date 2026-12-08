@@ -27,6 +27,10 @@ public sealed record QueueStatistics(
 public interface IQueueStatisticsService
 {
     /// <summary>Reads the current queue statistics.</summary>
+    /// <remarks>
+    ///     Counting reads every row of consumer_messages, so the cost grows with the queue. Behind a health check
+    ///     that is probed often, cache the result for a few seconds.
+    /// </remarks>
     Task<QueueStatistics> Read(CancellationToken cancellationToken = default);
 }
 
@@ -50,14 +54,21 @@ internal sealed class QueueStatisticsService<T> : IQueueStatisticsService where 
     public async Task<QueueStatistics> Read(CancellationToken cancellationToken = default)
     {
         var now = _timeProvider.GetUtcNow().ToUnixTimeSeconds();
-        var messages = _dbContext.Set<ConsumerMessage>().AsNoTracking();
 
-        var available = await messages.CountAsync(m => m.AvailableAfter <= now, cancellationToken);
-        var waiting = await messages.CountAsync(m => m.AvailableAfter > now, cancellationToken);
-        var oldest = available == 0
-            ? (long?)null
-            : await messages.Where(m => m.AvailableAfter <= now)
-                .MinAsync(m => (long?)m.AvailableAfter, cancellationToken);
+        // One scan of consumer_messages for all three figures, so they come from the same snapshot.
+        var messages = await _dbContext.Set<ConsumerMessage>().AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Available = g.Sum(m => m.AvailableAfter <= now ? 1 : 0),
+                Total = g.Count(),
+                Oldest = g.Min(m => m.AvailableAfter <= now ? (long?)m.AvailableAfter : null)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        var available = messages?.Available ?? 0;
+        var waiting = (messages?.Total ?? 0) - available;
+        var oldest = messages?.Oldest;
+
         var poisoned = await _dbContext.Set<PoisonedMessage>().CountAsync(cancellationToken);
         var schedules = await _dbContext.Set<ScheduledMessage>().CountAsync(cancellationToken);
 
