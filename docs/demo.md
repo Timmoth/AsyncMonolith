@@ -1,4 +1,4 @@
-The demo app is in [`Example`](https://github.com/Timmoth/AsyncMonolith/tree/main/Example). Run `Example.AppHost` (it uses .NET Aspire, so you need Docker for its PostgreSQL database). It has a small Blazor UI for browsing consumer, poisoned and scheduled messages.
+The demo app is in [`Example`](https://github.com/Timmoth/AsyncMonolith/tree/main/Example). Run `Example.AppHost` (it uses .NET Aspire, so you need Docker for its PostgreSQL database). It has a small Blazor UI for browsing consumer, poisoned and scheduled messages. The UI shows payloads in full and has no authentication, so it is only mapped in the Development environment: add authentication before building anything like it into a real app. The database is created and updated with EF migrations at startup, and kept between runs.
 
 ## Orders: a realistic walk-through
 
