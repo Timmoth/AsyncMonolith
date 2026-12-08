@@ -21,6 +21,8 @@ public class Program
         
         builder.Services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString));
+        // The message browser in AsyncMonolith.Web works with any DbContext that maps AsyncMonolith's tables.
+        builder.Services.AddScoped<DbContext>(sp => sp.GetRequiredService<ApplicationDbContext>());
 
         builder.Services.AddHealthChecks()
             .AddNpgSql(connectionString,
@@ -74,8 +76,14 @@ public class Program
         app.MapStaticAssets();
         app.UseAntiforgery();
 
-        app.MapRazorComponents<AsyncMonolith.Web.Components.App>()
-            .AddInteractiveServerRenderMode();
+        // Demo only: the message browser shows every payload in full and has no authentication, so it is only
+        // mapped in Development. Payloads often hold personal data; an admin view in a real app needs
+        // authentication (for example .RequireAuthorization()).
+        if (app.Environment.IsDevelopment())
+        {
+            app.MapRazorComponents<AsyncMonolith.Web.Components.App>()
+                .AddInteractiveServerRenderMode();
+        }
 
         app.MapControllers();
 
@@ -90,16 +98,17 @@ public class Program
             var dbContext = scope.ServiceProvider
                 .GetRequiredService<ApplicationDbContext>();
 
-            dbContext.Database.EnsureDeleted();
-            dbContext.Database.EnsureCreated();
+            // Applies the migrations in Migrations/, as you would with AsyncMonolith's tables in your own app
+            // (add a migration when you upgrade AsyncMonolith). It never deletes data.
+            dbContext.Database.Migrate();
 
             var scheduler = scope.ServiceProvider
                 .GetRequiredService<IScheduleService>();
 
-            scheduler.Schedule(
-                new ValueSubmitted { Value = 1 },
-                "*/1 * * * * *",
-                "UTC");
+            // EnsureSchedule, not Schedule: the database is kept between runs, and Schedule would add another
+            // schedule every time the app starts.
+            scheduler.EnsureSchedule(new ValueSubmitted { Value = 1 }, "*/1 * * * * *", "UTC",
+                tag: "submit-value-every-second").GetAwaiter().GetResult();
 
             // Safe to run at every startup, on every instance: it creates the schedule once and updates it after.
             scheduler.EnsureSchedule(new DailySalesSummaryDue(), "0 18 * * *", "UTC",
