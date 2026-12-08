@@ -40,6 +40,14 @@ internal static partial class AsyncMonolithLog
         Message = "Lost the lease on message '{MessageId}' for consumer '{ConsumerType}': another processor claimed it after the lease expired, so it may have run twice. Check that the consumer finishes within its timeout and that every app instance's clock is synchronised (for example with NTP).")]
     public static partial void LeaseLost(this ILogger logger, string consumerType, string messageId);
 
+    [LoggerMessage(EventId = 12, Level = LogLevel.Information,
+        Message = "Moved {Count} pending messages to rail {RailId}, the rail their consumers are on now.")]
+    public static partial void MessagesMovedToRail(this ILogger logger, int count, int railId);
+
+    [LoggerMessage(EventId = 13, Level = LogLevel.Warning,
+        Message = "{Count} messages for consumer '{ConsumerType}' are on rail {RailId}, and this instance has neither that consumer nor a processor for that rail. Unless another instance runs that consumer, they will never be processed: register the consumer again, or delete the messages.")]
+    public static partial void MessagesOnUnservedRail(this ILogger logger, int count, string consumerType,
+        int railId);
     [LoggerMessage(EventId = 14, Level = LogLevel.Error,
         Message = "Rail {RailId} has stopped claiming messages: {Running} abandoned consumers are still running, the most allowed (MaxAbandonedConsumersPerRail). A consumer is ignoring its CancellationToken and hanging.")]
     public static partial void RailPausedForAbandonedConsumers(this ILogger logger, int railId, int running);
