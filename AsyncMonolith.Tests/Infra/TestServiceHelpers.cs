@@ -42,6 +42,7 @@ public static class TestServiceHelpers
             o.SerializerOptions = settings.SerializerOptions;
             o.PoisonedMessageRetention = settings.PoisonedMessageRetention;
             o.MaxAbandonedConsumersPerRail = settings.MaxAbandonedConsumersPerRail;
+            o.DescribeError = settings.DescribeError;
         });
         settings.RegisterTypesFromAssembly(Assembly.GetExecutingAssembly());
         

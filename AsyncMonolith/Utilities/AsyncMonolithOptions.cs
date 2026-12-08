@@ -66,6 +66,20 @@ public sealed class AsyncMonolithOptions
     /// </summary>
     public int? MaxAbandonedConsumersPerRail { get; set; }
 
+    /// <summary>
+    ///     Describes a consumer's exception for the message's <c>last_error</c> (kept with poisoned messages and
+    ///     returned by <c>IPoisonedMessageService.List</c>) and for the trace (span status and the
+    ///     <c>exception.message</c> tag). Exception messages can contain personal data or secrets: return a redacted
+    ///     description, the type alone (<c>e =&gt; e.GetType().FullName</c>), or null to store none. Null (the
+    ///     default) uses <c>"{exception type}: {message}"</c>. Descriptions are cut to 2000 characters. If it
+    ///     throws, the exception type is used. Set it in code; it isn't read from configuration.
+    /// </summary>
+    public Func<Exception, string?>? DescribeError { get; set; }
+
+    /// <summary>The default error description: the exception's type and message.</summary>
+    internal static string DefaultErrorDescription(Exception exception) =>
+        $"{exception.GetType().FullName}: {exception.Message}";
+
     /// <summary>Gets <see cref="MaxAbandonedConsumersPerRail" />, or its default of twice <see cref="BatchSize" />.</summary>
     internal int GetMaxAbandonedConsumersPerRail() => MaxAbandonedConsumersPerRail ?? BatchSize * 2;
 
