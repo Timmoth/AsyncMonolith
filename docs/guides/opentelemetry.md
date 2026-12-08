@@ -19,7 +19,7 @@ Ensure you add `AsyncMonolithInstrumentation.ActivitySourceName` as a source to 
 | consumer_message.payload.type | Message payload type  |
 | consumer_message.type         | Message consumer type |
 | exception.type                | Exception type        |
-| exception.message             | Exception message     |
+| exception.message             | Exception message, as described by `DescribeError` (omitted when it returns null) |
 
 ## Metrics
 

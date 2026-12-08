@@ -355,7 +355,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         {
             _logger.ConsumerMessageNeverCompleted(claimed.Message.ConsumerType, claimed.Message.Id,
                 claimed.Message.Attempts);
-            result = new ConsumeResult(
+            result = ConsumeResult.Failure(
                 $"Processing did not complete after {claimed.Message.Attempts} attempts: the processor stopped " +
                 "or crashed, or the outcome could not be saved, before the lease expired.");
         }
@@ -382,7 +382,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         // Record the outcome even when stopping, so the message isn't left waiting for its lease to expire.
         var outcome = result.WasStopped
             ? await Release(claimed, CancellationToken.None)
-            : await Complete(claimed, result.Error is null, CancellationToken.None, result.Error);
+            : await Complete(claimed, !result.Failed, CancellationToken.None, result.Error);
         RecordOutcome(claimed, outcome, duration);
         return outcome == MessageOutcome.Consumed;
     }
@@ -600,7 +600,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 
                 activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 _logger.ConsumerAbandoned(message.ConsumerType, consumerTimeout);
-                return new ConsumeResult($"Timed out after {consumerTimeout} seconds and did not stop when cancelled.",
+                return ConsumeResult.Failure($"Timed out after {consumerTimeout} seconds and did not stop when cancelled.",
                     Abandoned: finished);
             }
 
@@ -618,15 +618,21 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             _logger.ConsumerMessageFailed(ex, message.Attempts);
-            return new ConsumeResult($"Timed out after {consumerTimeout} seconds.");
+            return ConsumeResult.Failure($"Timed out after {consumerTimeout} seconds.");
         }
         catch (Exception ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            // The same description goes to last_error and to the trace, so redacting it covers both.
+            var description = Describe(ex);
+            activity?.SetStatus(ActivityStatusCode.Error, description);
             activity?.AddTag("exception.type", ex.GetType().FullName);
-            activity?.AddTag("exception.message", ex.Message);
+            if (description is not null)
+            {
+                activity?.AddTag("exception.message", description);
+            }
+
             _logger.ConsumerMessageFailed(ex, message.Attempts);
-            return new ConsumeResult(Describe(ex));
+            return ConsumeResult.Failure(description);
         }
         finally
         {
@@ -637,23 +643,52 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 
     private const int MaxErrorLength = 2000;
 
-    private static string Describe(Exception exception)
+    /// <summary>
+    ///     Describes a consumer's exception for last_error and the trace, with
+    ///     <see cref="AsyncMonolithOptions.DescribeError" /> when it is set.
+    /// </summary>
+    internal string? Describe(Exception exception)
     {
-        var description = $"{exception.GetType().FullName}: {exception.Message}";
-        return description.Length <= MaxErrorLength ? description : description[..MaxErrorLength];
+        string? description;
+        if (_options.Value.DescribeError is { } describe)
+        {
+            try
+            {
+                description = describe(exception);
+            }
+            catch (Exception)
+            {
+                // Never let a redaction bug record the raw message: fall back to the type alone.
+                description = exception.GetType().FullName;
+            }
+        }
+        else
+        {
+            description = AsyncMonolithOptions.DefaultErrorDescription(exception);
+        }
+
+        return description is null || description.Length <= MaxErrorLength
+            ? description
+            : description[..MaxErrorLength];
     }
 }
 
 /// <summary>The result of running a consumer.</summary>
-/// <param name="Error">A description of the failure, or null.</param>
+/// <param name="Failed">The attempt failed.</param>
+/// <param name="Error">
+///     A description of the failure. Can be null for a failure too, when <c>DescribeError</c> stores none.
+/// </param>
 /// <param name="WasStopped">The consumer stopped because the processor is stopping, so nothing failed.</param>
 /// <param name="Abandoned">
 ///     For a consumer abandoned after its timeout: completes when it actually stops and its scope is disposed.
 /// </param>
-internal readonly record struct ConsumeResult(string? Error, bool WasStopped = false, Task? Abandoned = null)
+internal readonly record struct ConsumeResult(bool Failed, string? Error = null, bool WasStopped = false,
+    Task? Abandoned = null)
 {
-    public static ConsumeResult Success => new(null);
-    public static ConsumeResult Stopped => new(null, true);
+    public static ConsumeResult Success => new(false);
+    public static ConsumeResult Stopped => new(false, WasStopped: true);
+
+    public static ConsumeResult Failure(string? error, Task? Abandoned = null) => new(true, error, false, Abandoned);
 }
 
 /// <summary>
