@@ -52,7 +52,8 @@ public class ConfigurationTests
         { "fractional default timeout", s => s.DefaultConsumerTimeout = TimeSpan.FromMilliseconds(1500) },
         { "zero batch size", s => s.BatchSize = 0 },
         { "zero default timeout", s => s.DefaultConsumerTimeout = TimeSpan.FromSeconds(0) },
-        { "default timeout over an hour", s => s.DefaultConsumerTimeout = TimeSpan.FromSeconds(3601) }
+        { "default timeout over an hour", s => s.DefaultConsumerTimeout = TimeSpan.FromSeconds(3601) },
+        { "zero abandoned consumers per rail", s => s.MaxAbandonedConsumersPerRail = 0 }
     };
 
     [Theory]

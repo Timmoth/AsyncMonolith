@@ -25,8 +25,16 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 
     private int _railId;
 
-    /// <summary>Consumers abandoned after their timeout that are still running, until they finish.</summary>
-    private readonly ConcurrentDictionary<string, Task> _abandoned = new();
+    /// <summary>
+    ///     Consumers abandoned after their timeout that are still running, until they finish. Keyed per run, not per
+    ///     message: a message whose lease runs out while its abandoned run continues can be claimed and abandoned again.
+    /// </summary>
+    private readonly ConcurrentDictionary<long, Task> _abandoned = new();
+
+    private long _abandonedRuns;
+
+    /// <summary>True while this rail has stopped claiming because too many abandoned consumers are running.</summary>
+    private bool _paused;
     /// <summary>
     ///     Initializes a new instance of the <see cref="ConsumerMessageProcessor{T}" /> class.
     /// </summary>
@@ -148,6 +156,11 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     /// <returns>The number of messages processed successfully.</returns>
     internal async Task<int> ProcessBatch(CancellationToken cancellationToken)
     {
+        if (AtAbandonedLimit())
+        {
+            return 0;
+        }
+
         var messages = await ClaimBatch(cancellationToken);
         if (messages.Count == 0)
         {
@@ -194,6 +207,35 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         }
 
         return (await Task.WhenAll(tasks)).SelectMany(r => r).Count(success => success);
+    }
+
+    /// <summary>
+    ///     True when this rail has as many abandoned consumers still running as
+    ///     <see cref="AsyncMonolithOptions.MaxAbandonedConsumersPerRail" /> allows. The rail then claims nothing until
+    ///     one finishes, so a consumer that hangs can't pile up stuck runs (each holding its scope and DbContext).
+    /// </summary>
+    internal bool AtAbandonedLimit()
+    {
+        var limit = _options.Value.GetMaxAbandonedConsumersPerRail();
+        var running = _abandoned.Count;
+        if (running >= limit)
+        {
+            if (!_paused)
+            {
+                _paused = true;
+                _logger.RailPausedForAbandonedConsumers(_railId, running);
+            }
+
+            return true;
+        }
+
+        if (_paused)
+        {
+            _paused = false;
+            _logger.RailResumed(_railId);
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -363,7 +405,8 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         var consumer = new KeyValuePair<string, object?>("consumer_type", message.ConsumerType);
         _metrics.AbandonedRunning.Add(1, consumer);
 
-        _abandoned[message.Id] = CompleteWhenFinished();
+        var run = Interlocked.Increment(ref _abandonedRuns);
+        _abandoned[run] = CompleteWhenFinished();
         return;
 
         async Task CompleteWhenFinished()
@@ -382,7 +425,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             finally
             {
                 _metrics.AbandonedRunning.Add(-1, consumer);
-                _abandoned.TryRemove(message.Id, out _);
+                _abandoned.TryRemove(run, out _);
             }
         }
     }
