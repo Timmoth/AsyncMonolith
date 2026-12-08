@@ -22,6 +22,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
     private readonly AsyncMonolithMetrics _metrics;
+    private readonly ConsumerRegistry _consumerRegistry;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="ScheduledMessageProcessor{T}" /> class.
@@ -32,10 +33,12 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
     /// <param name="scopeFactory">The service scope factory.</param>
     /// <param name="messageFetcher">The scheduled message fetcher.</param>
     /// <param name="metrics">The metrics.</param>
+    /// <param name="consumerRegistry">The consumer registry.</param>
     public ScheduledMessageProcessor(ILogger<ScheduledMessageProcessor<T>> logger,
         TimeProvider timeProvider, IOptions<AsyncMonolithOptions> options, IServiceScopeFactory scopeFactory,
-        IScheduledMessageFetcher messageFetcher, AsyncMonolithMetrics metrics)
+        IScheduledMessageFetcher messageFetcher, AsyncMonolithMetrics metrics, ConsumerRegistry consumerRegistry)
     {
+        _consumerRegistry = consumerRegistry;
         _logger = logger;
         _timeProvider = timeProvider;
         _options = options;
@@ -58,6 +61,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
             {
                 processed = await ProcessBatch(stoppingToken);
                 await CleanUpIfDue(stoppingToken);
+                await CheckRailsIfDue(stoppingToken);
                 consecutiveFailures = 0;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -110,6 +114,66 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
         return await scope.ServiceProvider.GetRequiredService<T>().Set<PoisonedMessage>()
             .Where(m => m.AvailableAfter < cutoff)
             .ExecuteDeleteAsync(cancellationToken);
+    }
+
+    /// <summary>How often pending messages are moved to their consumer's current rail.</summary>
+    internal static readonly TimeSpan RailCheckInterval = TimeSpan.FromHours(1);
+
+    private DateTimeOffset _nextRailCheck = DateTimeOffset.MinValue;
+
+    /// <summary>
+    ///     Moves pending messages of registered consumers onto the rail each consumer is on now, and warns about
+    ///     messages that no processor in this instance will fetch. Runs when the processor starts, then at most once
+    ///     per <see cref="RailCheckInterval" />.
+    /// </summary>
+    /// <remarks>
+    ///     A message's rail is stored when it is produced, and each processor only fetches its own rail. Without
+    ///     this, moving a consumer with <c>[ConsumerRailId]</c> would leave its pending messages on a rail that may
+    ///     have no processor, where they would never run. Changing a message's rail doesn't affect its lease.
+    /// </remarks>
+    /// <returns>The number of messages moved, or 0 when the check ran recently.</returns>
+    internal async Task<int> CheckRailsIfDue(CancellationToken cancellationToken)
+    {
+        var now = _timeProvider.GetUtcNow();
+        if (now < _nextRailCheck)
+        {
+            return 0;
+        }
+
+        _nextRailCheck = now + RailCheckInterval;
+        using var scope = _scopeFactory.CreateScope();
+        var messages = scope.ServiceProvider.GetRequiredService<T>().Set<ConsumerMessage>();
+
+        var moved = 0;
+        foreach (var rail in _consumerRegistry.ConsumerRailIdDictionary.GroupBy(c => c.Value))
+        {
+            var railId = rail.Key;
+            var consumers = rail.Select(c => c.Key).ToList();
+            var count = await messages
+                .Where(m => consumers.Contains(m.ConsumerType) && m.RailId != railId)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.RailId, railId), cancellationToken);
+            if (count > 0)
+            {
+                _logger.MessagesMovedToRail(count, railId);
+                moved += count;
+            }
+        }
+
+        // Consumers this instance doesn't know, on rails it doesn't serve. Another instance (for example during a
+        // rolling deploy) may still run them, so they are reported rather than changed.
+        var served = _consumerRegistry.RailIds.ToList();
+        var known = _consumerRegistry.ConsumerTypeDictionary.Keys.ToList();
+        var stranded = await messages
+            .Where(m => !served.Contains(m.RailId) && !known.Contains(m.ConsumerType))
+            .GroupBy(m => new { m.ConsumerType, m.RailId })
+            .Select(g => new { g.Key.ConsumerType, g.Key.RailId, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+        foreach (var group in stranded)
+        {
+            _logger.MessagesOnUnservedRail(group.Count, group.ConsumerType, group.RailId);
+        }
+
+        return moved;
     }
 
     /// <summary>How long to wait before checking a schedule that couldn't be evaluated again.</summary>

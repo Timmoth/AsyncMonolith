@@ -89,10 +89,12 @@ internal sealed class PoisonedMessageService<T> : IPoisonedMessageService where 
 {
     private readonly T _dbContext;
     private readonly TimeProvider _timeProvider;
+    private readonly ConsumerRegistry _consumerRegistry;
 
     /// <summary>Initializes a new instance of the <see cref="PoisonedMessageService{T}" /> class.</summary>
-    public PoisonedMessageService(T dbContext, TimeProvider timeProvider)
+    public PoisonedMessageService(T dbContext, TimeProvider timeProvider, ConsumerRegistry consumerRegistry)
     {
+        _consumerRegistry = consumerRegistry;
         _dbContext = dbContext;
         _timeProvider = timeProvider;
     }
@@ -218,7 +220,10 @@ internal sealed class PoisonedMessageService<T> : IPoisonedMessageService where 
             AvailableAfter = _timeProvider.GetUtcNow().ToUnixTimeSeconds(),
             Attempts = 0,
             ConsumerType = poisoned.ConsumerType,
-            RailId = poisoned.RailId,
+            // The consumer may have moved rail since the message was produced.
+            RailId = _consumerRegistry.ConsumerTypeDictionary.ContainsKey(poisoned.ConsumerType)
+                ? _consumerRegistry.ResolveConsumerRailId(poisoned.ConsumerType)
+                : poisoned.RailId,
             PayloadType = poisoned.PayloadType,
             Payload = poisoned.Payload,
             DeduplicationKey = poisoned.DeduplicationKey,
