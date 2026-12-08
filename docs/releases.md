@@ -2,6 +2,7 @@ Make sure to check this table before updating the nuget package in your solution
 
 | Version | Description                                | Migration Required |
 |---------|--------------------------------------------|--------------------|
+| 11.2.0  | Error redaction, abandoned consumer limit, safe rail changes (see below) | No |
 | 11.1.0  | Oracle support, safer shutdown and multi-instance fixes (see below) | No |
 | 11.0.0  | One package, multi-instance-safe processing, new consumer and options APIs (see below) | Yes |
 | 8.0.6   | Added ConsumerAttempts override attribute  | No                 |
@@ -15,6 +16,24 @@ Make sure to check this table before updating the nuget package in your solution
 
 ***If you're not using EF migrations, see [Managing the schema without EF migrations](guides/schema-without-migrations.md), which includes the SQL to upgrade to 11.0.0.***
 
+
+## 11.2.0
+
+Fixes and safeguards from a reliability and security review. Two new options, no breaking changes and no migration.
+
+**Changes**
+- **Changing a consumer's rail is safe.** A message's rail is stored when it is produced, so moving a consumer with `[ConsumerRailId]` used to strand its pending messages on a rail that might have no processor. They are now moved to the consumer's current rail when the app starts, and hourly after that. Messages for consumers the app doesn't know, on rails it doesn't serve, are logged as a warning but not moved, because another instance may still run them during a rolling deploy. `Retry`/`RetryAll` of a poisoned message also use the consumer's current rail.
+- **New `MaxAbandonedConsumersPerRail` option.** It caps how many consumers that ignored their cancellation token may still be running on a rail. While a rail is at the limit, it claims no new messages, and it logs when it pauses and resumes. Null (the default) allows twice `BatchSize`.
+- **Shutdown waits for every abandoned run.** A message that was claimed again after its lease ran out, and abandoned a second time, could drop out of tracking, so shutdown stopped waiting for a consumer that was still running.
+- **New `DescribeError` option** to control what a failure stores in `last_error` and adds to its trace (span status and `exception.message`). Exception messages can contain personal data or secrets, and poisoned messages are kept until deleted. Return a redacted description, the type alone, or null to store none. If the hook throws, only the exception type is stored. By default nothing changes: `"{type}: {message}"`.
+- **`IQueueStatisticsService.Read` uses one query** for `Available`, `Waiting` and `OldestAvailableAgeSeconds`: one scan of `consumer_messages` instead of three, and figures from the same snapshot. It still reads every row, so cache it behind frequently probed health checks.
+- **Pomelo is no longer listed as supported.** It has no EF Core 10 release, so it can't be used with AsyncMonolith 11. The provider is still recognised, and gets MySQL row locking once it supports EF Core 10.
+- **New log events:** 12 (messages moved to their rail), 13 (messages on a rail nothing serves), 14 and 15 (a rail paused or resumed for abandoned consumers).
+
+**Repository**
+- Packages restore only from nuget.org, with package source mapping and NuGet audit of transitive packages.
+- CI runs the database integration tests on every push to `main`, nightly, and on pull requests that change the library (or that have the `run-integration` label).
+- The example app applies its migrations instead of recreating its database on every start, shows its message browser only in Development, and no longer fails with a 500 on those pages.
 
 ## 11.1.0
 

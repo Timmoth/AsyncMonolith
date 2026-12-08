@@ -36,7 +36,7 @@ version. The version lives in one place, `<VersionPrefix>` in [Directory.Build.p
    ```
 
    The tag must match `<VersionPrefix>`, or the workflow stops. It then runs the full test suite (including the
-   integration tests against PostgreSQL, SQL Server, MySQL and MariaDB), packs, exchanges GitHub's OIDC token for
+   integration tests against PostgreSQL, SQL Server, MySQL, MariaDB and Oracle), packs, exchanges GitHub's OIDC token for
    a one-hour nuget.org key, pushes both packages and their symbols, and creates the GitHub release with the
    packages attached.
 5. After the first release of a new major version, set `PackageValidationBaselineVersion` in
