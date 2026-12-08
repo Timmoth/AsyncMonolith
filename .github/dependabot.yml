@@ -9,3 +9,19 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  # Package versions are central, in Directory.Packages.props.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      microsoft:
+        patterns:
+          - "Microsoft.*"
+          - "System.*"
+      testing:
+        patterns:
+          - "xunit*"
+          - "Testcontainers*"
+          - "Shouldly"
