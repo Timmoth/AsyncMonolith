@@ -71,3 +71,5 @@ public class FailedMessagesController(IPoisonedMessageService poisoned) : Contro
 - `Waiting`: messages not yet due (delayed, waiting to retry, or being processed)
 - `OldestAvailableAgeSeconds`: how long the longest-waiting due message has been due. If this keeps growing, processors are stuck or falling behind.
 - `Poisoned` and `Schedules`: row counts
+
+Counting reads every row of `consumer_messages` (in one query), so the cost grows with the queue, and grows most during a backlog, when health checks matter most. If a health check uses it and is probed every few seconds by several instances, cache the result for a few seconds rather than reading it on every probe.
