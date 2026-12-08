@@ -41,6 +41,7 @@ public static class TestServiceHelpers
             o.BusyPollInterval = settings.BusyPollInterval;
             o.SerializerOptions = settings.SerializerOptions;
             o.PoisonedMessageRetention = settings.PoisonedMessageRetention;
+            o.MaxAbandonedConsumersPerRail = settings.MaxAbandonedConsumersPerRail;
         });
         settings.RegisterTypesFromAssembly(Assembly.GetExecutingAssembly());
         

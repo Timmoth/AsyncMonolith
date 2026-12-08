@@ -59,6 +59,17 @@ public sealed class AsyncMonolithOptions
     public TimeSpan? PoisonedMessageRetention { get; set; }
 
     /// <summary>
+    ///     How many consumers abandoned after their timeout (because they ignored their cancellation token) may
+    ///     still be running on one rail. While a rail has this many, it claims no new messages, so a hanging
+    ///     consumer can't pile up stuck runs that each hold a DI scope and DbContext. Null (the default) allows
+    ///     twice <see cref="BatchSize" />. At least 1.
+    /// </summary>
+    public int? MaxAbandonedConsumersPerRail { get; set; }
+
+    /// <summary>Gets <see cref="MaxAbandonedConsumersPerRail" />, or its default of twice <see cref="BatchSize" />.</summary>
+    internal int GetMaxAbandonedConsumersPerRail() => MaxAbandonedConsumersPerRail ?? BatchSize * 2;
+
+    /// <summary>
     ///     How payloads are serialized to and from JSON. Null (the default) uses System.Text.Json's defaults.
     ///     Changing it changes the stored format, so messages and schedules already stored with different settings
     ///     may no longer deserialize. Set it in code; it isn't read from configuration.
@@ -153,6 +164,11 @@ internal sealed class AsyncMonolithOptionsValidator : IValidateOptions<AsyncMono
         if (options.PoisonedMessageRetention is { } retention && retention < TimeSpan.FromHours(1))
         {
             errors.Add("PoisonedMessageRetention must be at least 1 hour, or null to keep poisoned messages.");
+        }
+
+        if (options.MaxAbandonedConsumersPerRail < 1)
+        {
+            errors.Add("MaxAbandonedConsumersPerRail must be at least 1, or null for twice BatchSize.");
         }
 
         if (options.BusyPollInterval > options.IdlePollInterval)
