@@ -8,7 +8,7 @@ Tests are split into two groups:
   dotnet test --project AsyncMonolith.Tests --filter-not-trait "Category=Integration"
   ```
 
-- **Integration tests** (`[Trait("Category", "Integration")]`) use Testcontainers to run against real databases, so they need Docker and are much slower. Run them before a release:
+- **Integration tests** (`[Trait("Category", "Integration")]`) use Testcontainers to run against real databases, so they need Docker and are much slower. CI runs them on every push to `main`, nightly, and on pull requests that change the library, the schema scripts, the test infrastructure or package versions (or that have the `run-integration` label). Run them locally before opening such a pull request:
 
   ```bash
   dotnet test --project AsyncMonolith.Tests --filter-trait "Category=Integration"

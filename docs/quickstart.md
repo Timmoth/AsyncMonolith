@@ -45,7 +45,7 @@ Register your dependencies and configure settings
     builder.Services.AddDbContext<ApplicationDbContext>(o => o.UseNpgsql(connectionString));
 
     // AsyncMonolith picks its queries from the provider: PostgreSQL (Npgsql), SQL Server, MySQL or MariaDB
-    // (MySql.EntityFrameworkCore or Pomelo) and Oracle (Oracle.EntityFrameworkCore) lock rows so several app
+    // (MySql.EntityFrameworkCore) and Oracle (Oracle.EntityFrameworkCore) lock rows so several app
     // instances can share the tables. Any other
     // provider, such as SQLite, works without row locks (fine for a single instance).
     builder.Services.AddAsyncMonolith<ApplicationDbContext>(options =>

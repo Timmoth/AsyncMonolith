@@ -39,7 +39,7 @@ public static class StartupExtensions
     /// </summary>
     /// <remarks>
     ///     The queries are chosen from the DbContext's EF Core provider. PostgreSQL (Npgsql), SQL Server, and MySQL
-    ///     or MariaDB (MySql.EntityFrameworkCore or Pomelo) lock rows, so several app instances skip each other's
+    ///     or MariaDB (MySql.EntityFrameworkCore), and Oracle lock rows, so several app instances skip each other's
     ///     batches. Other providers, such as SQLite, use plain queries without row locks.
     /// </remarks>
     /// <typeparam name="T">The DbContext containing the AsyncMonolith tables.</typeparam>

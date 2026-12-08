@@ -5,6 +5,11 @@ on:
     branches:
       - main
   pull_request:
+    # labeled: adding the run-integration label runs the integration tests.
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    # Nightly, to catch new database image versions and flaky provider behaviour.
+    - cron: '0 3 * * *'
   workflow_dispatch:
     inputs:
       integration:
@@ -45,9 +50,44 @@ jobs:
         dotnet pack AsyncMonolith/AsyncMonolith.csproj -c Release --output nupkg
         dotnet pack AsyncMonolith.TestHelpers/AsyncMonolith.TestHelpers.csproj -c Release --output nupkg
 
-  integration:
-    if: github.event_name == 'workflow_dispatch' && inputs.integration
+  # Decides whether a pull request changes anything the database-specific code paths depend on.
+  changes:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    outputs:
+      database: ${{ steps.diff.outputs.database }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+
+    - name: Changed files
+      id: diff
+      env:
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        changed=$(git diff --name-only "origin/$BASE_REF...HEAD")
+        echo "$changed"
+        if grep -qE '^(AsyncMonolith/|AsyncMonolith\.Tests/Infra/|Schemas/|Directory\.Packages\.props$|global\.json$|\.github/workflows/test\.yml$)' <<< "$changed"; then
+          echo "database=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "database=false" >> "$GITHUB_OUTPUT"
+        fi
+
+  # The provider-specific SQL (row locking per database) is only exercised here, against real databases.
+  integration:
+    needs: changes
+    if: >-
+      always() && needs.changes.result != 'failure' && (
+        github.event_name == 'push' ||
+        github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_dispatch' && inputs.integration) ||
+        (github.event_name == 'pull_request' && (
+          needs.changes.outputs.database == 'true' ||
+          contains(github.event.pull_request.labels.*.name, 'run-integration'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
     - name: Checkout
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

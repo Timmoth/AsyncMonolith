@@ -15,7 +15,7 @@ One package works with any EF Core provider and picks its queries from the one y
 |---|---|
 | PostgreSQL (`Npgsql.EntityFrameworkCore.PostgreSQL`) | `FOR UPDATE SKIP LOCKED` |
 | SQL Server (`Microsoft.EntityFrameworkCore.SqlServer`) | `UPDLOCK, READPAST` |
-| MySQL / MariaDB (`MySql.EntityFrameworkCore` or Pomelo) | `FOR UPDATE SKIP LOCKED` |
+| MySQL / MariaDB (`MySql.EntityFrameworkCore`) | `FOR UPDATE SKIP LOCKED` |
 | Anything else, such as SQLite | None: fine for a single instance |
 
 `AsyncMonolith.TestHelpers` adds fakes and helpers for testing consumers with xunit v3.
