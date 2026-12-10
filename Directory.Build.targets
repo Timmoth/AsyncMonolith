@@ -22,7 +22,7 @@
 
     <!-- Packs are checked against the last release for accidental breaking changes. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>11.1.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>11.2.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(IsAsyncMonolithPackage)' == 'true'">

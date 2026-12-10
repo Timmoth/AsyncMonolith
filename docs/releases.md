@@ -2,6 +2,7 @@ Make sure to check this table before updating the nuget package in your solution
 
 | Version | Description                                | Migration Required |
 |---------|--------------------------------------------|--------------------|
+| 11.3.0  | Fix intermittent shutdown exception (see below) | No |
 | 11.2.0  | Error redaction, abandoned consumer limit, safe rail changes (see below) | No |
 | 11.1.0  | Oracle support, safer shutdown and multi-instance fixes (see below) | No |
 | 11.0.0  | One package, multi-instance-safe processing, new consumer and options APIs (see below) | Yes |
@@ -16,6 +17,13 @@ Make sure to check this table before updating the nuget package in your solution
 
 ***If you're not using EF migrations, see [Managing the schema without EF migrations](guides/schema-without-migrations.md), which includes the SQL to upgrade to 11.0.0.***
 
+
+## 11.3.0
+
+A fix for an intermittent exception when a host stops. No API changes and no migration.
+
+**Changes**
+- **Stopping a host no longer throws "Collection was modified".** Since 11.2.0, stopping or disposing the host while the consumer processors were still starting could fail with an `InvalidOperationException` (seen in test suites that start and stop many `WebApplicationFactory` hosts). The list of rail processors is now locked, stopping works on a snapshot, and a rail that finishes starting after stopping has begun is stopped too, so it no longer keeps running after shutdown. Rails still stop concurrently. ([#71](https://github.com/Timmoth/AsyncMonolith/issues/71))
 
 ## 11.2.0
 
