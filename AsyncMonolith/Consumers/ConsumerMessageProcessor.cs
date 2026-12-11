@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics;
-using AsyncMonolith.Database;
 using AsyncMonolith.Utilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,11 +14,10 @@ namespace AsyncMonolith.Consumers;
 /// <typeparam name="T">The type of the DbContext.</typeparam>
 internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : DbContext
 {
-    private readonly IConsumerMessageFetcher _consumerMessageFetcher;
+    internal ConsumerMessageStore<T> Store { get; }
     private readonly ConsumerRegistry _consumerRegistry;
     private readonly ILogger<ConsumerMessageProcessor<T>> _logger;
     private readonly IOptions<AsyncMonolithOptions> _options;
-    private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
     private readonly AsyncMonolithMetrics _metrics;
 
@@ -48,8 +46,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         _timeProvider = timeProvider;
         _consumerRegistry = consumerRegistry;
         _options = options;
-        _scopeFactory = scopeFactory;
-        _consumerMessageFetcher = consumerMessageFetcher;
+        Store = new ConsumerMessageStore<T>(scopeFactory, consumerRegistry, timeProvider, consumerMessageFetcher, options);
         _metrics = metrics;
         _executor = new ConsumerExecutor(consumerRegistry, scopeFactory, options, logger);
         _abandoned = new AbandonedConsumerTracker(logger, metrics);
@@ -127,12 +124,6 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     internal Task WaitForAbandoned() => _abandoned.WaitForCompletion();
 
     /// <summary>
-    ///     Seconds a claimed message stays leased beyond its consumer timeout. If a processor stops before
-    ///     finishing a message, the message becomes available again once the lease runs out.
-    /// </summary>
-    internal const int LeaseGracePeriodSeconds = 30;
-
-    /// <summary>
     ///     Claims and processes the next batch of consumer messages.
     /// </summary>
     /// <remarks>
@@ -179,7 +170,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
                     {
                         // Once stopping, the rest are released by ProcessAndComplete, so there's nothing to renew.
                         if (i > 0 && !cancellationToken.IsCancellationRequested &&
-                            !await RenewLease(group[i], CancellationToken.None))
+                            !await Store.RenewLease(group[i], CancellationToken.None))
                         {
                             // Another processor claimed it after its lease ran out: it is that processor's now.
                             RecordOutcome(group[i], MessageOutcome.LeaseLost, TimeSpan.Zero);
@@ -205,114 +196,20 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     /// </summary>
     internal bool AtAbandonedLimit() => _abandoned.AtLimit(_railId, _options.Value.GetMaxAbandonedConsumersPerRail());
 
-    /// <summary>
-    ///     Fetches the next batch for this rail and leases it in one short transaction.
-    /// </summary>
-    /// <returns>The claimed messages, with their attempt counted and their lease in AvailableAfter.</returns>
     internal async Task<List<ClaimedMessage>> ClaimBatch(CancellationToken cancellationToken)
     {
-        using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-        var currentTime = await WorkerClock.Now(dbContext, _timeProvider, _options.Value.UseDatabaseClock, cancellationToken);
-        var messages = await _consumerMessageFetcher.Fetch(dbContext.Set<ConsumerMessage>(), currentTime, _railId,
-            cancellationToken);
-        if (messages.Count == 0)
+        var claims = await Store.ClaimBatch(_railId, cancellationToken);
+        foreach (var claim in claims)
         {
-            return [];
+            _metrics.Lag.Record(Math.Max(0, claim.ClaimedAt - claim.DueAt),
+                new KeyValuePair<string, object?>("consumer_type", claim.Message.ConsumerType));
         }
 
-        // Claim each message only if it is unchanged since it was read. Another processor (in this app or another
-        // instance) that claimed it first has changed its attempts and due time, so the update matches nothing.
-        var claimed = new List<ClaimedMessage>(messages.Count);
-        var queuedBehind = new Dictionary<string, int>();
-        foreach (var message in messages)
-        {
-            var dueAt = message.AvailableAfter;
-            var attempts = message.Attempts;
-            var leaseUntil = currentTime + LeaseSeconds(message, QueuePosition(message, queuedBehind));
-
-            // Every attempt was already used, but none recorded an outcome: the processor crashed or stopped, or
-            // the outcome couldn't be saved. Claim it without another attempt so it is poisoned, not run again.
-            var exhausted = attempts >= _consumerRegistry.ResolveConsumerMaxAttempts(message);
-            var nextAttempts = exhausted ? attempts : attempts + 1;
-
-            var updated = await dbContext.Set<ConsumerMessage>()
-                .Where(m => m.Id == message.Id && m.AvailableAfter == dueAt && m.Attempts == attempts)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(m => m.Attempts, nextAttempts)
-                    .SetProperty(m => m.AvailableAfter, leaseUntil), cancellationToken);
-            if (updated == 0)
-            {
-                continue;
-            }
-
-            message.Attempts = nextAttempts;
-            message.AvailableAfter = leaseUntil;
-            claimed.Add(new ClaimedMessage(message, dueAt, exhausted));
-            _metrics.Lag.Record(Math.Max(0, currentTime - dueAt),
-                new KeyValuePair<string, object?>("consumer_type", message.ConsumerType));
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-        return claimed;
+        return claims;
     }
 
     private async Task<List<bool>> ProcessParallel(List<ClaimedMessage> group, CancellationToken cancellationToken) =>
         (await Task.WhenAll(group.Select(m => ProcessAndComplete(m, cancellationToken)))).ToList();
-
-    /// <summary>
-    ///     How many messages of the same sequential consumer were claimed ahead of this one in the batch, and so
-    ///     run before it. Zero for parallel consumers, whose messages all start at once.
-    /// </summary>
-    private int QueuePosition(ConsumerMessage message, Dictionary<string, int> queuedBehind)
-    {
-        if (_consumerRegistry.ResolveConsumerExecutionMode(message.ConsumerType) != ConsumerExecutionMode.Sequential)
-        {
-            return 0;
-        }
-
-        var position = queuedBehind.GetValueOrDefault(message.ConsumerType);
-        queuedBehind[message.ConsumerType] = position + 1;
-        return position;
-    }
-
-    /// <summary>
-    ///     The lease for a message with <paramref name="queuePosition" /> messages ahead of it: long enough for each
-    ///     of them to time out and be abandoned, then for this one to run to its own timeout.
-    /// </summary>
-    internal long LeaseSeconds(ConsumerMessage message, int queuePosition)
-    {
-        var timeout = _consumerRegistry.ResolveConsumerTimeout(message);
-        return timeout + LeaseGracePeriodSeconds +
-               (long)queuePosition * (timeout + (long)Math.Ceiling(ConsumerExecutor.AbandonGracePeriod.TotalSeconds));
-    }
-
-    /// <summary>
-    ///     Renews a claimed message's lease from now, if it still holds it. A message that waited behind others
-    ///     in a sequential group would otherwise start with part of its lease already gone.
-    /// </summary>
-    /// <returns>False if another processor has claimed the message since.</returns>
-    internal async Task<bool> RenewLease(ClaimedMessage claimed, CancellationToken cancellationToken)
-    {
-        var message = claimed.Message;
-        var heldUntil = message.AvailableAfter;
-
-        using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
-        var leaseUntil = await WorkerClock.Now(dbContext, _timeProvider, _options.Value.UseDatabaseClock, cancellationToken) + LeaseSeconds(message, 0);
-        var updated = await dbContext.Set<ConsumerMessage>()
-            .Where(m => m.Id == message.Id && m.AvailableAfter == heldUntil)
-            .ExecuteUpdateAsync(s => s.SetProperty(m => m.AvailableAfter, leaseUntil), cancellationToken);
-        if (updated == 0)
-        {
-            return false;
-        }
-
-        message.AvailableAfter = leaseUntil;
-        return true;
-    }
 
     private async Task<bool> ProcessAndComplete(ClaimedMessage claimed, CancellationToken cancellationToken)
     {
@@ -348,8 +245,8 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 
         // Record the outcome even when stopping, so the message isn't left waiting for its lease to expire.
         var outcome = result.WasStopped
-            ? await Release(claimed, CancellationToken.None)
-            : await Complete(claimed, !result.Failed, CancellationToken.None, result.Error);
+            ? await Store.Release(claimed, CancellationToken.None)
+            : await Store.Complete(claimed, !result.Failed, CancellationToken.None, result.Error);
         RecordOutcome(claimed, outcome, duration);
         return outcome == MessageOutcome.Consumed;
     }
@@ -363,103 +260,19 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             _logger.LeaseLost(claimed.Message.ConsumerType, claimed.Message.Id);
         }
 
+        if (outcome == MessageOutcome.Released)
+        {
+            _logger.ConsumerMessageReleased(claimed.Message.ConsumerType, claimed.Message.Id);
+        }
+
         _metrics.RecordOutcome(claimed.Message.ConsumerType, outcome, duration);
     }
 
     internal void TrackAbandoned(ClaimedMessage claimed, string error, Task stillRunning, long started) =>
         _abandoned.Track(claimed.Message.ConsumerType, stillRunning, async () =>
         {
-            var outcome = await Complete(claimed, false, CancellationToken.None, error);
+            var outcome = await Store.Complete(claimed, false, CancellationToken.None, error);
             RecordOutcome(claimed, outcome, Stopwatch.GetElapsedTime(started));
         });
 
-    /// <summary>
-    ///     Gives a claimed message back because the processor is stopping, not because it failed: the attempt
-    ///     isn't counted, and it is due again at once, for this or another instance.
-    /// </summary>
-    internal async Task<MessageOutcome> Release(ClaimedMessage claimed, CancellationToken cancellationToken)
-    {
-        var message = claimed.Message;
-        using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
-        var released = await dbContext.Set<ConsumerMessage>()
-            .Where(m => m.Id == message.Id && m.AvailableAfter == message.AvailableAfter)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(m => m.AvailableAfter, claimed.DueAt)
-                .SetProperty(m => m.Attempts, m => m.Attempts - 1), cancellationToken);
-        if (released == 0)
-        {
-            return MessageOutcome.LeaseLost;
-        }
-
-        _logger.ConsumerMessageReleased(message.ConsumerType, message.Id);
-        return MessageOutcome.Released;
-    }
-
-    /// <summary>
-    ///     Records the outcome of a claimed message: removes it on success, otherwise schedules a retry or
-    ///     moves it to the poisoned messages. Does nothing if the lease has since been taken over.
-    /// </summary>
-    internal async Task<MessageOutcome> Complete(ClaimedMessage claimed, bool success,
-        CancellationToken cancellationToken, string? error = null)
-    {
-        var message = claimed.Message;
-        using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
-        var leased = dbContext.Set<ConsumerMessage>()
-            .Where(m => m.Id == message.Id && m.AvailableAfter == message.AvailableAfter);
-
-        if (success)
-        {
-            return await leased.ExecuteDeleteAsync(cancellationToken) == 0
-                ? MessageOutcome.LeaseLost
-                : MessageOutcome.Consumed;
-        }
-
-        if (message.Attempts < _consumerRegistry.ResolveConsumerMaxAttempts(message))
-        {
-            var retryAt = await WorkerClock.Now(dbContext, _timeProvider, _options.Value.UseDatabaseClock, cancellationToken) +
-                          (long)_options.Value.GetRetryDelay(message.Attempts).TotalSeconds;
-            var updated = await leased.ExecuteUpdateAsync(s => s
-                .SetProperty(m => m.AvailableAfter, retryAt)
-                .SetProperty(m => m.LastError, error), cancellationToken);
-            return updated == 0 ? MessageOutcome.LeaseLost : MessageOutcome.Retrying;
-        }
-
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        if (await leased.ExecuteDeleteAsync(cancellationToken) == 0)
-        {
-            return MessageOutcome.LeaseLost;
-        }
-
-        dbContext.Set<PoisonedMessage>().Add(new PoisonedMessage
-        {
-            Id = message.Id,
-            Attempts = message.Attempts,
-            AvailableAfter = claimed.DueAt,
-            ConsumerType = message.ConsumerType,
-            CreatedAt = message.CreatedAt,
-            Payload = message.Payload,
-            PayloadType = message.PayloadType,
-            DeduplicationKey = message.DeduplicationKey,
-            TraceId = message.TraceId,
-            SpanId = message.SpanId,
-            RailId = message.RailId,
-            LastError = error
-        });
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return MessageOutcome.Poisoned;
-    }
-
 }
-
-/// <summary>
-///     A message claimed by a processor: the message (attempt counted, lease in AvailableAfter) and the time it
-///     became due before it was leased.
-/// </summary>
-/// <remarks>
-///     <paramref name="Exhausted" /> marks a message that had already used every attempt without an outcome being
-///     recorded. It is poisoned without running the consumer again.
-/// </remarks>
-internal sealed record ClaimedMessage(ConsumerMessage Message, long DueAt, bool Exhausted = false);
