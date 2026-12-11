@@ -16,6 +16,19 @@ namespace AsyncMonolith.Tests;
 /// </summary>
 public class RobustnessTests
 {
+    [Fact]
+    public async Task Database_clock_protects_a_live_lease_from_a_worker_clock_jump()
+    {
+        await using var host = await SqliteTestHost.Create(o => o.UseDatabaseClock = true);
+        await host.Produce(new SingleConsumerMessage { Name = "leased" });
+        var token = TestContext.Current.CancellationToken;
+        var claim = (await host.ConsumerProcessor.ClaimBatch(token)).ShouldHaveSingleItem();
+        host.Time.SetUtcNow(DateTimeOffset.UtcNow.AddHours(2));
+        (await host.ConsumerProcessor.ClaimBatch(token)).ShouldBeEmpty();
+        (await host.ConsumerProcessor.RenewLease(claim, token)).ShouldBeTrue();
+        claim.Message.AvailableAfter.ShouldBeLessThan(host.Now);
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]

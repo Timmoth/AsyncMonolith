@@ -32,6 +32,7 @@ public static class TestServiceHelpers
 
         services.InternalConfigureAsyncMonolithOptions(o =>
         {
+            o.UseDatabaseClock = settings.UseDatabaseClock;
             o.MaxAttempts = settings.MaxAttempts;
             o.AttemptDelay = settings.AttemptDelay;
             o.MaxAttemptDelay = settings.MaxAttemptDelay;

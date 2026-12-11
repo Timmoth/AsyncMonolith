@@ -11,6 +11,20 @@ namespace AsyncMonolith.Tests;
 public class ConsumerMessageFetcherTests : DbTestsBase
 {
     [IntegrationTheory]
+    [MemberData(nameof(GetTestDbTypesWithoutEf))]
+    public async Task Database_clock_returns_utc_seconds_inside_a_claim_transaction(DbType dbType)
+    {
+        await using var container = GetTestDbContainer(dbType);
+        var services = await Setup(container, new AsyncMonolithOptions());
+        var db = services.GetRequiredService<TestDbContext>();
+        var token = TestContext.Current.CancellationToken;
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        var before = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds();
+        var now = await Database.WorkerClock.Now(db, FakeTime, true, token);
+        now.ShouldBeInRange(before, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeSeconds());
+    }
+
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public async Task Fetch_Returns_Batch_Of_Messages(DbType dbType)
     {

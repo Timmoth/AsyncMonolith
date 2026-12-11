@@ -11,6 +11,10 @@ namespace AsyncMonolith.Utilities;
 /// </summary>
 public sealed class AsyncMonolithOptions
 {
+    /// <summary>Use database UTC for worker claims, lease renewals, retries and recurring schedule
+    /// evaluation. Adds one query per batch, renewal or retry. Producers still use TimeProvider.</summary>
+    public bool UseDatabaseClock { get; set; }
+
     internal HashSet<Assembly> AssembliesToRegister { get; } = [];
 
     /// <summary>

@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics;
+using AsyncMonolith.Database;
 using AsyncMonolith.Utilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -248,7 +249,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         var dbContext = scope.ServiceProvider.GetRequiredService<T>();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        var currentTime = _timeProvider.GetUtcNow().ToUnixTimeSeconds();
+        var currentTime = await WorkerClock.Now(dbContext, _timeProvider, _options.Value.UseDatabaseClock, cancellationToken);
         var messages = await _consumerMessageFetcher.Fetch(dbContext.Set<ConsumerMessage>(), currentTime, _railId,
             cancellationToken);
         if (messages.Count == 0)
@@ -331,10 +332,10 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     {
         var message = claimed.Message;
         var heldUntil = message.AvailableAfter;
-        var leaseUntil = _timeProvider.GetUtcNow().ToUnixTimeSeconds() + LeaseSeconds(message, 0);
 
         using var scope = _scopeFactory.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<T>();
+        var leaseUntil = await WorkerClock.Now(dbContext, _timeProvider, _options.Value.UseDatabaseClock, cancellationToken) + LeaseSeconds(message, 0);
         var updated = await dbContext.Set<ConsumerMessage>()
             .Where(m => m.Id == message.Id && m.AvailableAfter == heldUntil)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.AvailableAfter, leaseUntil), cancellationToken);
@@ -475,7 +476,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 
         if (message.Attempts < _consumerRegistry.ResolveConsumerMaxAttempts(message))
         {
-            var retryAt = _timeProvider.GetUtcNow().ToUnixTimeSeconds() +
+            var retryAt = await WorkerClock.Now(dbContext, _timeProvider, _options.Value.UseDatabaseClock, cancellationToken) +
                           (long)_options.Value.GetRetryDelay(message.Attempts).TotalSeconds;
             var updated = await leased.ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.AvailableAfter, retryAt)

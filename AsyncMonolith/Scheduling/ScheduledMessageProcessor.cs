@@ -1,6 +1,7 @@
 ﻿using AsyncMonolith.Consumers;
 using System.Diagnostics;
 using AsyncMonolith.Producers;
+using AsyncMonolith.Database;
 using AsyncMonolith.Utilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -190,7 +191,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
         using var scope = _scopeFactory.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<T>();
         var producer = scope.ServiceProvider.GetRequiredService<ProducerService<T>>();
-        var currentTime = _timeProvider.GetUtcNow().ToUnixTimeSeconds();
+        var currentTime = await WorkerClock.Now(dbContext, _timeProvider, _options.Value.UseDatabaseClock, cancellationToken);
         var processedScheduledMessageCount = 0;
         await using var dbContextTransaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try
@@ -219,7 +220,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
                 Exception? invalid = null;
                 try
                 {
-                    next = message.GetNextOccurrence(_timeProvider);
+                    next = message.GetNextOccurrence(DateTimeOffset.FromUnixTimeSeconds(currentTime));
                 }
                 catch (Exception ex) when (ex is FormatException or InvalidOperationException or ArgumentException
                                                or TimeZoneNotFoundException or InvalidTimeZoneException)
