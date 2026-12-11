@@ -83,7 +83,7 @@ internal sealed class ScheduleService<T> : IScheduleService where T : DbContext
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
 
         var set = _dbContext.Set<ScheduledMessage>();
-        var existing = await set.Where(m => m.Tag == tag).OrderBy(m => m.Id).ToListAsync(cancellationToken);
+        var existing = await set.AsTracking().Where(m => m.Tag == tag).OrderBy(m => m.Id).ToListAsync(cancellationToken);
         if (existing.Count == 0)
         {
             // The id comes from the tag, so instances that start together and each find no schedule insert the

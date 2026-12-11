@@ -6,6 +6,7 @@ using AsyncMonolith.TestHelpers;
 using AsyncMonolith.Tests.Infra;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using Shouldly;
 
 namespace AsyncMonolith.Tests;
@@ -34,6 +35,22 @@ public class EnsureScheduleAndStatisticsTests
     {
         using var scope = host.Services.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<IQueueStatisticsService>().Read(Ct);
+    }
+
+    [Fact]
+    public async Task Ensure_updates_an_existing_schedule_with_no_tracking_defaults()
+    {
+        await using var host = await SqliteTestHost.Create();
+        var id = await Ensure(host, "old", "0 0 9 * * *");
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
+        (await scope.ServiceProvider.GetRequiredService<IScheduleService>().EnsureSchedule(
+            new SingleConsumerMessage { Name = "new" }, "0 0 8 * * *", "UTC", "nightly", Ct)).ShouldBe(id);
+        await db.SaveChangesAsync(Ct);
+        var row = (await host.ScheduledMessages()).ShouldHaveSingleItem();
+        row.Payload.ShouldContain("new");
+        row.AvailableAfter.ShouldBe(Utc("2020-09-01T08:00:00Z"));
     }
 
     [Fact]
