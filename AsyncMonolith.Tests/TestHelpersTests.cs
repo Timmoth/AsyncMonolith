@@ -3,7 +3,10 @@ using AsyncMonolith.Producers;
 using AsyncMonolith.Scheduling;
 using AsyncMonolith.TestHelpers;
 using AsyncMonolith.Tests.Infra;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Shouldly;
 
 namespace AsyncMonolith.Tests;
@@ -42,6 +45,19 @@ public class TestHelpersTests
     }
 
     [Fact]
+    public void FakeScheduleService_rejects_an_impossible_date_without_recording_it()
+    {
+        using var provider = FakeServices();
+        using var scope = provider.CreateScope();
+        var schedules = (FakeScheduleService)scope.ServiceProvider.GetRequiredService<IScheduleService>();
+
+        Should.Throw<InvalidOperationException>(() =>
+            schedules.Schedule(new SingleConsumerMessage { Name = "x" }, "0 0 30 2 *", "UTC"));
+
+        schedules.CreatedScheduledMessages.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task FakeScheduleService_records_schedules_and_deletions()
     {
         using var scope = FakeServices().CreateScope();
@@ -75,6 +91,52 @@ public class TestHelpersTests
     }
 
     [Fact]
+    public async Task Real_test_services_persist_messages_for_manual_processing_without_background_workers()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(Ct);
+        var services = new ServiceCollection();
+        services.AddDbContext<TestDbContext>(o => o.UseSqlite(connection));
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<TestConsumerInvocations>();
+        services.AddRealAsyncMonolithBaseServices<TestDbContext>(o =>
+            o.RegisterTypesFromAssemblyContaining<TestHelpersTests>());
+        await using var provider = services.BuildServiceProvider();
+        provider.GetServices<IHostedService>().ShouldBeEmpty();
+
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+            await db.Database.EnsureCreatedAsync(Ct);
+            await scope.ServiceProvider.GetRequiredService<IProducerService>()
+                .Produce(new SingleConsumerMessage { Name = "manual" }, cancellationToken: Ct);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        using var worker = provider.CreateScope();
+        var invocations = provider.GetRequiredService<TestConsumerInvocations>();
+        invocations.GetInvocationCount(nameof(SingleConsumer)).ShouldBe(0);
+        (await TestConsumerMessageProcessor.ProcessNext<TestDbContext>(worker, Ct)).ShouldNotBeNull();
+        invocations.GetInvocationCount(nameof(SingleConsumer)).ShouldBe(1);
+        (await TestConsumerMessageProcessor.ProcessNext<TestDbContext>(worker, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ProcessNext_leaves_a_failed_message_available_to_retry()
+    {
+        await using var host = await SqliteTestHost.Create();
+        await host.Produce(new ExceptionConsumerMessage { Name = "boom" });
+        var original = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        using var scope = host.Services.CreateScope();
+
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            TestConsumerMessageProcessor.ProcessNext<TestDbContext>(scope, Ct));
+
+        host.Invocations.GetInvocationCount(nameof(ExceptionConsumer)).ShouldBe(1);
+        (await host.ConsumerMessages()).ShouldHaveSingleItem().Id.ShouldBe(original.Id);
+    }
+
+    [Fact]
     public async Task ProcessNext_consumes_and_removes_the_next_message()
     {
         await using var host = await SqliteTestHost.Create();
@@ -100,6 +162,7 @@ public class TestHelpersTests
         {
             var processed = await TestConsumerMessageProcessor.ProcessNext<TestDbContext, MultiConsumer2>(scope, Ct);
             processed.ShouldNotBeNull().ConsumerType.ShouldBe(nameof(MultiConsumer2));
+            (await TestConsumerMessageProcessor.ProcessNext<TestDbContext, MultiConsumer2>(scope, Ct)).ShouldBeNull();
         }
 
         host.Invocations.GetInvocationCount(nameof(MultiConsumer1)).ShouldBe(0);

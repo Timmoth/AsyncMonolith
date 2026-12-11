@@ -8,10 +8,9 @@ using Shouldly;
 
 namespace AsyncMonolith.Tests;
 
-[Trait("Category", "Integration")]
 public class ConsumerMessageProcessorTests : DbTestsBase
 {
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ConsumerMessageProcessor_Invokes_Consumer(TestDbContainerBase dbContainer)
     {
@@ -48,7 +47,7 @@ public class ConsumerMessageProcessorTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ConsumerMessageProcessor_Returns_0_If_No_Available_Messages(TestDbContainerBase dbContainer)
     {
@@ -85,7 +84,7 @@ public class ConsumerMessageProcessorTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ConsumerMessageProcessor_Increments_Message_Attempts(TestDbContainerBase dbContainer)
     {
@@ -130,7 +129,7 @@ public class ConsumerMessageProcessorTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ConsumerMessageProcessor_Increments_Message_Attempts_OnTimeout(TestDbContainerBase dbContainer)
     {
@@ -174,7 +173,7 @@ public class ConsumerMessageProcessorTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ConsumerMessageProcessor_Increments_Message_AvailableAfter(TestDbContainerBase dbContainer)
     {
@@ -218,7 +217,7 @@ public class ConsumerMessageProcessorTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ConsumerMessageProcessor_Moves_Message_To_PoisonedMessages(TestDbContainerBase dbContainer)
     {
@@ -272,7 +271,7 @@ public class ConsumerMessageProcessorTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ConsumerMessageProcessor_Moves_Message_To_PoisonedMessages_OnCustomMaxAttempts(TestDbContainerBase dbContainer)
     {
@@ -325,7 +324,7 @@ public class ConsumerMessageProcessorTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ConsumerMessageProcessor_Removes_Consumed_Messages(TestDbContainerBase dbContainer)
     {

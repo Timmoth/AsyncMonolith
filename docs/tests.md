@@ -1,22 +1,21 @@
 ## AsyncMonolith.Tests
 
-Tests are split into two groups:
+Run `dotnet test --project AsyncMonolith.Tests` during development. The default run includes in-process SQLite tests and needs no Docker. xUnit reports the Docker cases as skipped.
 
-- **Fast tests** run in-process with no external services. Run them on every change:
+| What to run | Command |
+| --- | --- |
+| One class while iterating | `dotnet test --project AsyncMonolith.Tests --filter-class AsyncMonolith.Tests.ConsumerProcessingTests` |
+| Fast suite without skipped-test output | `dotnet test --project AsyncMonolith.Tests --filter-not-trait Category=Integration` |
+| Docker tests only | `dotnet test --project AsyncMonolith.Tests --explicit on --filter-trait Category=Integration` |
+| Full release suite | `dotnet test --project AsyncMonolith.Tests -c Release --explicit on` |
 
-  ```bash
-  dotnet test --project AsyncMonolith.Tests --filter-not-trait "Category=Integration"
-  ```
+CI runs the fast suite on pull requests and pushes to main. It also runs Docker tests on pushes to main, nightly, and on pull requests that change the library, schema scripts, test infrastructure, package versions, SDK or test workflow, or carry the `run-integration` label. For changes to provider SQL, locking or schema mapping, run the Docker tests locally or select **integration** when manually running the **Test** workflow. The **Release** workflow runs both groups before packaging, including during dry runs.
 
-- **Integration tests** (`[Trait("Category", "Integration")]`) use Testcontainers to run against real databases, so they need Docker and are much slower. CI runs them on every push to `main`, nightly, and on pull requests that change the library, the schema scripts, the test infrastructure or package versions (or that have the `run-integration` label). Run them locally before opening such a pull request:
-
-  ```bash
-  dotnet test --project AsyncMonolith.Tests --filter-trait "Category=Integration"
-  ```
+Use `[IntegrationTheory]` for new Docker theories. It sets both xUnit's explicit flag and the integration category. Add `--explicit on` even when selecting a Docker test by class or method.
 
 On Apple Silicon, SQL Server runs under emulation and needs about 2 GB per container. If SQL Server containers exit with code 114, give Docker more memory or run the tests one class at a time with `--parallel none` (about 9 minutes for the whole suite).
 
-Add `--coverage --coverage-output-format cobertura` to either command for a coverage report. CI uploads one for each run as an artifact.
+Add `--coverage --coverage-output-format cobertura` to a test command for a coverage report. CI uploads one for each run as an artifact.
 
 
 ## AsyncMonolith.TestHelpers

@@ -6,10 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AsyncMonolith.Tests;
 
-[Trait("Category", "Integration")]
 public class ScheduledMessageFetcherTests : DbTestsBase
 {
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public async Task Fetch_Returns_Batch_Of_Messages(DbType dbType)
     {

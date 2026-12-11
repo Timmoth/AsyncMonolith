@@ -7,10 +7,9 @@ using Shouldly;
 namespace AsyncMonolith.Tests;
 
 /// <summary>The statistics query on every supported database.</summary>
-[Trait("Category", "Integration")]
 public class QueueStatisticsDbTests : DbTestsBase
 {
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task Statistics_are_read_in_one_aggregate_query(TestDbContainerBase dbContainer)
     {

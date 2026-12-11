@@ -8,10 +8,9 @@ using Shouldly;
 
 namespace AsyncMonolith.Tests;
 
-[Trait("Category", "Integration")]
 public class ConsumerMessageFetcherTests : DbTestsBase
 {
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public async Task Fetch_Returns_Batch_Of_Messages(DbType dbType)
     {
@@ -51,7 +50,7 @@ public class ConsumerMessageFetcherTests : DbTestsBase
         }
     }
     
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public async Task Fetch_Returns_Messages_Partitioned_By_Rail(DbType dbType)
     {
@@ -115,7 +114,7 @@ public class ConsumerMessageFetcherTests : DbTestsBase
         SpanId = null
     };
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public async Task Fetch_returns_only_messages_that_are_due(DbType dbType)
     {
@@ -142,7 +141,7 @@ public class ConsumerMessageFetcherTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public async Task Fetch_returns_the_earliest_due_messages_first_with_ties_broken_by_id(DbType dbType)
     {
@@ -171,7 +170,7 @@ public class ConsumerMessageFetcherTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypesWithoutEf))]
     public async Task Fetch_skips_rows_locked_by_another_transaction(DbType dbType)
     {

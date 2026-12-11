@@ -8,7 +8,6 @@ using Shouldly;
 namespace AsyncMonolith.Tests;
 
 /// <summary>The rail check's queries on every supported database.</summary>
-[Trait("Category", "Integration")]
 public class RailMaintenanceDbTests : DbTestsBase
 {
     private static ConsumerMessage Pending(string id, string consumerType, int railId, long now) => new()
@@ -18,7 +17,7 @@ public class RailMaintenanceDbTests : DbTestsBase
         TraceId = null, SpanId = null
     };
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task Moves_pending_messages_to_their_consumers_current_rail(TestDbContainerBase dbContainer)
     {

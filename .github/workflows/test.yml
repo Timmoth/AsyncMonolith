@@ -99,7 +99,7 @@ jobs:
 
     - name: Integration tests
       run: >-
-        dotnet test --project AsyncMonolith.Tests --filter-trait "Category=Integration"
+        dotnet test --project AsyncMonolith.Tests --explicit on --filter-trait "Category=Integration"
         --coverage --coverage-output-format cobertura --coverage-output "$GITHUB_WORKSPACE/coverage/integration.cobertura.xml"
 
     - name: Upload coverage
