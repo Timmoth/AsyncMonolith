@@ -47,7 +47,8 @@ public sealed class SqliteTestHost : IAsyncDisposable
         Services.GetRequiredService<ScheduledMessageProcessor<TestDbContext>>();
 
     public static async Task<SqliteTestHost> Create(Action<AsyncMonolithOptions>? configure = null,
-        bool fileDatabase = false, string? existingDatabasePath = null)
+        bool fileDatabase = false, string? existingDatabasePath = null,
+        Action<string>? onCommand = null)
     {
         SqliteConnection? connection = null;
         string? path = null;
@@ -67,6 +68,11 @@ public sealed class SqliteTestHost : IAsyncDisposable
         var services = new ServiceCollection();
         services.AddDbContext<TestDbContext>(options =>
         {
+            if (onCommand is not null)
+            {
+                options.LogTo(onCommand, [Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.CommandExecuted]);
+            }
+
             if (connection is not null)
             {
                 options.UseSqlite(connection);
