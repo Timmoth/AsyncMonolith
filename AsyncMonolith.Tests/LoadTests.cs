@@ -10,7 +10,6 @@ namespace AsyncMonolith.Tests;
 /// <summary>
 ///     Several app instances sharing one real database under load.
 /// </summary>
-[Trait("Category", "Integration")]
 public class LoadTests
 {
     private const int Instances = 3;
@@ -31,7 +30,7 @@ public class LoadTests
         services.AddAsyncMonolith<TestDbContext>(configure);
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(DbTestsBase.GetTestDbTypesWithoutEf), MemberType = typeof(DbTestsBase))]
     public async Task Several_instances_consume_every_message_exactly_once(DbType dbType)
     {

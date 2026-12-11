@@ -106,8 +106,7 @@ public class ModelMappingTests
         }
     }
 
-    [Theory]
-    [Trait("Category", "Integration")]
+    [IntegrationTheory]
     [InlineData(DbType.PostgreSql)]
     [InlineData(DbType.MsSql)]
     public async Task Provider_sql_finds_tables_in_a_custom_schema(DbType dbType)

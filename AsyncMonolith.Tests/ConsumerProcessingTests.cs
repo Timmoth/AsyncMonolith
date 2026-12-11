@@ -1,5 +1,6 @@
 using AsyncMonolith.Consumers;
 using AsyncMonolith.Tests.Infra;
+using AsyncMonolith.Utilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Shouldly;
@@ -538,6 +539,25 @@ public class ConsumerProcessingTests
         host.Time.Advance(TimeSpan.FromSeconds(1 + ConsumerMessageProcessor<TestDbContext>.LeaseGracePeriodSeconds));
         (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(1);
         host.Invocations.GetInvocationCount(nameof(TimeoutConsumer)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task A_stale_failure_cannot_reschedule_a_message_claimed_by_another_worker()
+    {
+        await using var host = await SqliteTestHost.Create();
+        await host.Produce(new SingleConsumerMessage { Name = "a" });
+        var first = (await host.ConsumerProcessor.ClaimBatch(Ct)).ShouldHaveSingleItem();
+        host.Time.Advance(TimeSpan.FromSeconds(first.Message.AvailableAfter - host.Now + 1));
+        var second = (await host.ConsumerProcessor.ClaimBatch(Ct)).ShouldHaveSingleItem();
+
+        var outcome = await host.ConsumerProcessor.Complete(first, success: false, Ct, "stale failure");
+
+        outcome.ShouldBe(MessageOutcome.LeaseLost);
+        var pending = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        pending.AvailableAfter.ShouldBe(second.Message.AvailableAfter);
+        pending.LastError.ShouldBeNull();
+        (await host.ConsumerProcessor.Complete(second, success: true, Ct)).ShouldBe(MessageOutcome.Consumed);
+        (await host.ConsumerMessages()).ShouldBeEmpty();
     }
 
     [Fact]

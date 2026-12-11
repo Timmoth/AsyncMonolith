@@ -8,10 +8,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AsyncMonolith.Tests;
 
-[Trait("Category", "Integration")]
 public class ScheduledMessageProcessorTests : DbTestsBase
 {
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ScheduledMessageProcessor_Produces_ConsumerMessages(TestDbContainerBase dbContainer)
     {
@@ -80,7 +79,7 @@ public class ScheduledMessageProcessorTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task ScheduledMessageProcessor_Increments_Available_After(TestDbContainerBase dbContainer)
     {

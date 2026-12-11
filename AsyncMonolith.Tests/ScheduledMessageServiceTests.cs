@@ -8,10 +8,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AsyncMonolith.Tests;
 
-[Trait("Category", "Integration")]
 public class ScheduledMessageServiceTests : DbTestsBase
 {
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task Schedule_Writes_Scheduled_Message(TestDbContainerBase dbContainer)
     {
@@ -50,7 +49,7 @@ public class ScheduledMessageServiceTests : DbTestsBase
         }
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task DeleteByTag_Deletes_Scheduled_Messages(TestDbContainerBase dbContainer)
     {
@@ -93,7 +92,7 @@ public class ScheduledMessageServiceTests : DbTestsBase
     }
 
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbContainers))]
     public async Task DeleteById_Deletes_Scheduled_Messages(TestDbContainerBase dbContainer)
     {

@@ -82,6 +82,21 @@ public sealed class MetricsTests
     }
 
     [Fact]
+    public void Losing_a_lease_records_duration_without_counting_a_success_or_failure()
+    {
+        using var metrics = new AsyncMonolithMetrics(null);
+        using var recorder = new Recorder(metrics.Meter);
+
+        metrics.RecordOutcome(nameof(SingleConsumer), MessageOutcome.LeaseLost, TimeSpan.FromSeconds(2));
+
+        var measurement = recorder.Measurements.ShouldHaveSingleItem();
+        measurement.Name.ShouldBe("async_monolith.consume.duration");
+        measurement.Value.ShouldBe(2);
+        measurement.Tags["outcome"].ShouldBe("leaselost");
+        measurement.Tags["consumer_type"].ShouldBe(nameof(SingleConsumer));
+    }
+
+    [Fact]
     public async Task Poisoning_is_counted()
     {
         await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);

@@ -12,7 +12,6 @@ namespace AsyncMonolith.Tests;
 /// <summary>
 ///     The producer against each real database: the same outbox and deduplication behaviour everywhere.
 /// </summary>
-[Trait("Category", "Integration")]
 public class ProducerServiceDbTests : DbTestsBase
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -44,7 +43,7 @@ public class ProducerServiceDbTests : DbTestsBase
             .OrderBy(m => m.Id).ToListAsync(Ct);
     }
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public Task Produce_writes_the_message_when_the_caller_saves(DbType dbType) => Run(dbType, async services =>
     {
@@ -64,7 +63,7 @@ public class ProducerServiceDbTests : DbTestsBase
         message.SpanId.ShouldBe(activity?.SpanId.ToString());
     });
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public Task Produce_writes_nothing_until_the_caller_saves(DbType dbType) => Run(dbType, async services =>
     {
@@ -77,7 +76,7 @@ public class ProducerServiceDbTests : DbTestsBase
         (await Messages(services)).ShouldBeEmpty();
     });
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public Task ProduceList_writes_one_message_per_payload(DbType dbType) => Run(dbType, async services =>
     {
@@ -91,7 +90,7 @@ public class ProducerServiceDbTests : DbTestsBase
         messages.ShouldAllBe(m => m.AvailableAfter == FakeTime.GetUtcNow().ToUnixTimeSeconds() + 10);
     });
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public Task Produce_skips_an_insert_id_that_is_already_pending(DbType dbType) => Run(dbType, async services =>
     {
@@ -103,7 +102,7 @@ public class ProducerServiceDbTests : DbTestsBase
         (await Messages(services)).ShouldHaveSingleItem().Payload.ShouldContain("first");
     });
 
-    [Theory]
+    [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypes))]
     public Task Racing_producers_are_stopped_by_the_unique_index(DbType dbType) => Run(dbType, async services =>
     {
