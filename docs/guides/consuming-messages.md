@@ -77,3 +77,5 @@ public class FailedMessagesController(IPoisonedMessageService poisoned) : Contro
 - `Poisoned` and `Schedules`: row counts
 
 Counting reads every row of `consumer_messages` (in one query), so the cost grows with the queue, and grows most during a backlog, when health checks matter most. If a health check uses it and is probed every few seconds by several instances, cache the result for a few seconds rather than reading it on every probe.
+
+See [Delivery guarantees](delivery-guarantees.md) for transaction boundaries, ordering and safe replay.

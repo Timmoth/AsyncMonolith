@@ -152,3 +152,5 @@ Produce / schedule messages
     await _dbContext.SaveChangesAsync(cancellationToken);
 
 ```
+
+See [Delivery guarantees](guides/delivery-guarantees.md) for transaction boundaries, ordering and safe replay.

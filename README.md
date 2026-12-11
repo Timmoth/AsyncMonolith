@@ -95,3 +95,5 @@ Come say hello on the [Discord server](https://discord.gg/ZPqVWptK5B)
 - **🌟 Star this repository**: It means a lot to me and helps with exposure.
 - **🪲 Report bugs**: Report any bugs you find by creating an issue.
 - **📝 Contribute**: Read the [contribution guide](https://timmoth.github.io/AsyncMonolith/contributing) then pick up or create an issue.
+
+See [Delivery guarantees](docs/guides/delivery-guarantees.md) for transaction boundaries, ordering and safe replay.
