@@ -248,17 +248,15 @@ public class RetryAndPoisonedMessageTests
     public async Task RetryAll_works_through_more_than_one_batch()
     {
         var count = PoisonedMessageService<TestDbContext>.RetryBatchSize + 3;
-        await using var host = await SqliteTestHost.Create(s =>
-        {
-            s.MaxAttempts = 1;
-            s.BatchSize = 100;
-        }, fileDatabase: true);
-        for (var i = 0; i < count; i++)
-        {
-            await host.Produce(new ExceptionConsumerMessage { Name = $"boom{i}" });
-        }
-
-        await Poison(host);
+        await using var host = await SqliteTestHost.Create();
+        // This test exercises replay pagination. Seed the dead letters in one transaction.
+        await host.Change(db => db.PoisonedMessages.AddRange(Enumerable.Range(0, count).Select(i =>
+            new PoisonedMessage
+            {
+                Id = $"failed-{i}", DeduplicationKey = $"key-{i}", Attempts = 1, CreatedAt = host.Now,
+                AvailableAfter = host.Now, ConsumerType = nameof(ExceptionConsumer), RailId = 0,
+                PayloadType = nameof(ExceptionConsumerMessage), Payload = "{}", TraceId = null, SpanId = null
+            })));
         (await host.PoisonedMessages()).Count.ShouldBe(count);
 
         (await UseAsync(host, s => s.RetryAll(Ct))).ShouldBe(count);
