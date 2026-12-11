@@ -246,7 +246,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
 
                 try
                 {
-                    producer.ProduceScheduled(message);
+                    producer.ProduceScheduled(message, currentTime);
                     processedScheduledMessageCount++;
                     _metrics.SchedulesFired.Add(1, new KeyValuePair<string, object?>("payload_type", message.PayloadType));
                 }

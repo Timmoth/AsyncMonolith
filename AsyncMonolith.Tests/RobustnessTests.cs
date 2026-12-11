@@ -17,6 +17,18 @@ namespace AsyncMonolith.Tests;
 public class RobustnessTests
 {
     [Fact]
+    public async Task A_schedule_fired_using_database_time_is_immediately_due_on_that_clock()
+    {
+        await using var host = await SqliteTestHost.Create(o => o.UseDatabaseClock = true);
+        await host.Schedule(new SingleConsumerMessage { Name = "tick" }, "* * * * *");
+        host.Time.SetUtcNow(DateTimeOffset.UtcNow.AddDays(2));
+        (await host.ScheduledProcessor.ProcessBatch(TestContext.Current.CancellationToken)).ShouldBe(1);
+        var row = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        row.CreatedAt.ShouldBe(row.AvailableAfter);
+        (await host.ConsumerProcessor.ProcessBatch(TestContext.Current.CancellationToken)).ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Database_clock_protects_a_live_lease_from_a_worker_clock_jump()
     {
         await using var host = await SqliteTestHost.Create(o => o.UseDatabaseClock = true);
