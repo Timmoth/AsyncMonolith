@@ -574,8 +574,10 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
 
             var consumer = scope.ServiceProvider.GetRequiredService(consumerType);
             var context = ConsumeContext.For(message, _consumerRegistry.ResolveConsumerMaxAttempts(message));
-            var consuming = ConsumerInvoker.Invoke(consumer, message, context, _options.Value.SerializerOptions,
-                timeoutCancellationToken.Token);
+            // Invoke off the dispatch loop so the deadline also covers work before the first await.
+            var token = timeoutCancellationToken.Token;
+            var consuming = Task.Run(() => ConsumerInvoker.Invoke(consumer, message, context,
+                _options.Value.SerializerOptions, token), token);
             try
             {
                 // Don't wait indefinitely for a consumer that ignores its cancellation token: it would hold up its
