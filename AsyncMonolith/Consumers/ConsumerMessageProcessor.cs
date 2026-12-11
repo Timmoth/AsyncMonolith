@@ -400,14 +400,16 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         _metrics.RecordOutcome(claimed.Message.ConsumerType, outcome, duration);
     }
 
-    private void TrackAbandoned(ClaimedMessage claimed, string error, Task stillRunning, long started)
+    internal void TrackAbandoned(ClaimedMessage claimed, string error, Task stillRunning, long started)
     {
         var message = claimed.Message;
         var consumer = new KeyValuePair<string, object?>("consumer_type", message.ConsumerType);
         _metrics.AbandonedRunning.Add(1, consumer);
 
         var run = Interlocked.Increment(ref _abandonedRuns);
-        _abandoned[run] = CompleteWhenFinished();
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _abandoned[run] = completion.Task;
+        _ = CompleteWhenFinished();
         return;
 
         async Task CompleteWhenFinished()
@@ -427,6 +429,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             {
                 _metrics.AbandonedRunning.Add(-1, consumer);
                 _abandoned.TryRemove(run, out _);
+                completion.SetResult();
             }
         }
     }
