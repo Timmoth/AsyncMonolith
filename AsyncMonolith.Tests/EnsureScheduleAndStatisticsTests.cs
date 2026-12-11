@@ -6,7 +6,6 @@ using AsyncMonolith.TestHelpers;
 using AsyncMonolith.Tests.Infra;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.EntityFrameworkCore;
 using Shouldly;
 
 namespace AsyncMonolith.Tests;
