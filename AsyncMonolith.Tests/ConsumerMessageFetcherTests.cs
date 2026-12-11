@@ -12,10 +12,44 @@ public class ConsumerMessageFetcherTests : DbTestsBase
 {
     [IntegrationTheory]
     [MemberData(nameof(GetTestDbTypesWithoutEf))]
+    public async Task Two_worker_stores_share_one_claim_and_reject_the_old_owner_after_takeover(DbType dbType)
+    {
+        await using var container = GetTestDbContainer(dbType);
+        await using var services = await Setup(container, new AsyncMonolithOptions());
+        using (var scope = services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IProducerService>()
+                .Produce(new SingleConsumerMessage { Name = "race" }, cancellationToken: Ct);
+            await scope.ServiceProvider.GetRequiredService<TestDbContext>().SaveChangesAsync(Ct);
+        }
+
+        var left = services.GetRequiredService<ConsumerMessageProcessor<TestDbContext>>();
+        var right = ActivatorUtilities.CreateInstance<ConsumerMessageProcessor<TestDbContext>>(services);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<List<ClaimedMessage>> Claim(ConsumerMessageProcessor<TestDbContext> processor)
+        {
+            await gate.Task.WaitAsync(Ct);
+            return await processor.ClaimBatch(Ct);
+        }
+
+        var both = Task.WhenAll(Claim(left), Claim(right));
+        gate.SetResult();
+        var original = (await both).SelectMany(batch => batch).ShouldHaveSingleItem();
+        FakeTime.SetUtcNow(DateTimeOffset.FromUnixTimeSeconds(original.Message.AvailableAfter));
+        var current = (await right.ClaimBatch(Ct)).ShouldHaveSingleItem();
+        (await left.Store.Complete(original, true, Ct)).ShouldBe(MessageOutcome.LeaseLost);
+        current.Message.Attempts.ShouldBe(2);
+        (await right.Store.Complete(current, true, Ct)).ShouldBe(MessageOutcome.Consumed);
+        using var check = services.CreateScope();
+        (await check.ServiceProvider.GetRequiredService<TestDbContext>().ConsumerMessages.CountAsync(Ct)).ShouldBe(0);
+    }
+
+    [IntegrationTheory]
+    [MemberData(nameof(GetTestDbTypesWithoutEf))]
     public async Task Database_clock_returns_utc_seconds_inside_a_claim_transaction(DbType dbType)
     {
         await using var container = GetTestDbContainer(dbType);
-        var services = await Setup(container, new AsyncMonolithOptions());
+        await using var services = await Setup(container, new AsyncMonolithOptions());
         var db = services.GetRequiredService<TestDbContext>();
         var token = TestContext.Current.CancellationToken;
         await using var transaction = await db.Database.BeginTransactionAsync(token);

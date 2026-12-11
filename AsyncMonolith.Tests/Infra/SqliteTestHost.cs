@@ -47,13 +47,13 @@ public sealed class SqliteTestHost : IAsyncDisposable
         Services.GetRequiredService<ScheduledMessageProcessor<TestDbContext>>();
 
     public static async Task<SqliteTestHost> Create(Action<AsyncMonolithOptions>? configure = null,
-        bool fileDatabase = false)
+        bool fileDatabase = false, string? existingDatabasePath = null)
     {
         SqliteConnection? connection = null;
         string? path = null;
-        if (fileDatabase)
+        if (fileDatabase || existingDatabasePath is not null)
         {
-            path = Path.Combine(Path.GetTempPath(), $"asyncmonolith-{Guid.NewGuid():N}.db");
+            path = existingDatabasePath ?? Path.Combine(Path.GetTempPath(), $"asyncmonolith-{Guid.NewGuid():N}.db");
         }
         else
         {
@@ -91,7 +91,7 @@ public sealed class SqliteTestHost : IAsyncDisposable
             await scope.ServiceProvider.GetRequiredService<TestDbContext>().Database.EnsureCreatedAsync();
         }
 
-        return new SqliteTestHost(connection, path, provider, time, invocations);
+        return new SqliteTestHost(connection, existingDatabasePath is null ? path : null, provider, time, invocations);
     }
 
     /// <summary>Produces a message in its own scope and saves it.</summary>

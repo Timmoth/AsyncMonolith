@@ -84,10 +84,10 @@ internal sealed class ConsumerExecutor(ConsumerRegistry registry, IServiceScopeF
                 // Don't wait indefinitely for a consumer that ignores its cancellation token: it would hold up its
                 // rail, and its lease would expire while it ran. Shutdown doesn't stop the wait: the consumer's
                 // token is cancelled, and it is given the rest of its timeout to stop before its scope is disposed.
-                await consuming.WaitAsync(TimeSpan.FromSeconds(consumerTimeout) + AbandonGracePeriod,
+                await ObserveCompletion(consuming).WaitAsync(TimeSpan.FromSeconds(consumerTimeout) + AbandonGracePeriod,
                     CancellationToken.None);
             }
-            catch (TimeoutException ex) when (!consuming.IsFaulted)
+            catch (TimeoutException ex)
             {
                 // The consumer is still running: its scope (DbContext and other services) stays alive until it
                 // finishes, and its eventual failure is observed so it isn't reported as unobserved.
@@ -108,6 +108,7 @@ internal sealed class ConsumerExecutor(ConsumerRegistry registry, IServiceScopeF
                     Abandoned: finished);
             }
 
+            await consuming;
             activity?.SetStatus(ActivityStatusCode.Ok);
             logger.ConsumerMessageProcessed(message.ConsumerType);
             return ConsumeResult.Success;
@@ -144,6 +145,11 @@ internal sealed class ConsumerExecutor(ConsumerRegistry registry, IServiceScopeF
             timeoutCancellationToken?.Dispose();
         }
     }
+
+    // WaitAsync must distinguish its own deadline from an exception raised by the consumer.
+    // Await the original task separately to preserve its actual outcome.
+    private static async Task ObserveCompletion(Task task) =>
+        await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
     private const int MaxErrorLength = 2000;
 
@@ -194,4 +200,3 @@ internal readonly record struct ConsumeResult(bool Failed, string? Error = null,
 
     public static ConsumeResult Failure(string? error, Task? Abandoned = null) => new(true, error, false, Abandoned);
 }
-
