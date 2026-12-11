@@ -599,7 +599,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
                     ownedToken.Dispose();
                 }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
-                activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                activity?.SetStatus(ActivityStatusCode.Error, Describe(ex));
                 _logger.ConsumerAbandoned(message.ConsumerType, consumerTimeout);
                 return ConsumeResult.Failure($"Timed out after {consumerTimeout} seconds and did not stop when cancelled.",
                     Abandoned: finished);
@@ -609,15 +609,15 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             _logger.ConsumerMessageProcessed(message.ConsumerType);
             return ConsumeResult.Success;
         }
-        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Cancelled because the processor is stopping (a deploy or scale-in), not because it failed.
-            activity?.SetStatus(ActivityStatusCode.Unset, ex.Message);
+            activity?.SetStatus(ActivityStatusCode.Unset);
             return ConsumeResult.Stopped;
         }
         catch (OperationCanceledException ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            activity?.SetStatus(ActivityStatusCode.Error, Describe(ex));
             _logger.ConsumerMessageFailed(ex, message.Attempts);
             return ConsumeResult.Failure($"Timed out after {consumerTimeout} seconds.");
         }
