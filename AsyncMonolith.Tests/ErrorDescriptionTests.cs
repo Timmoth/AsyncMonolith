@@ -59,6 +59,14 @@ public class ErrorDescriptionTests
         }
     }
 
+    [Fact]
+    public async Task Dependency_timeout_is_a_consumer_failure()
+    {
+        var (error, span) = await FailOnce(e => e.GetType().Name, new TimeoutException("dependency"));
+        error.ShouldBe("TimeoutException");
+        span.GetTagItem("exception.type").ShouldBe("System.TimeoutException");
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

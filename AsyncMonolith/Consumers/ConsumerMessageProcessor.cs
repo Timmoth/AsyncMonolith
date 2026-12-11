@@ -584,7 +584,7 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
                 await consuming.WaitAsync(TimeSpan.FromSeconds(consumerTimeout) + AbandonGracePeriod,
                     CancellationToken.None);
             }
-            catch (TimeoutException ex)
+            catch (TimeoutException ex) when (!consuming.IsFaulted)
             {
                 // The consumer is still running: its scope (DbContext and other services) stays alive until it
                 // finishes, and its eventual failure is observed so it isn't reported as unobserved.
