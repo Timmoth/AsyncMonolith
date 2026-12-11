@@ -146,10 +146,10 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
         var messages = scope.ServiceProvider.GetRequiredService<T>().Set<ConsumerMessage>();
 
         var moved = 0;
-        foreach (var rail in _consumerRegistry.ConsumerRailIdDictionary.GroupBy(c => c.Value))
+        foreach (var rail in _consumerRegistry.Consumers.Values.GroupBy(c => c.RailId))
         {
             var railId = rail.Key;
-            var consumers = rail.Select(c => c.Key).ToList();
+            var consumers = rail.Select(c => c.Name).ToList();
             var count = await messages
                 .Where(m => consumers.Contains(m.ConsumerType) && m.RailId != railId)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.RailId, railId), cancellationToken);
@@ -163,7 +163,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
         // Consumers this instance doesn't know, on rails it doesn't serve. Another instance (for example during a
         // rolling deploy) may still run them, so they are reported rather than changed.
         var served = _consumerRegistry.RailIds.ToList();
-        var known = _consumerRegistry.ConsumerTypeDictionary.Keys.ToList();
+        var known = _consumerRegistry.Consumers.Keys.ToList();
         var stranded = await messages
             .Where(m => !served.Contains(m.RailId) && !known.Contains(m.ConsumerType))
             .GroupBy(m => new { m.ConsumerType, m.RailId })
