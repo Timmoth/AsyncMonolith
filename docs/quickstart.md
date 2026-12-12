@@ -152,3 +152,5 @@ Produce / schedule messages
     await _dbContext.SaveChangesAsync(cancellationToken);
 
 ```
+
+Messages are delivered at least once, so a consumer can run again after it has already applied its side effects. Before shipping a consumer, read [Delivery guarantees, ordering and crash recovery](guides/delivery-guarantees.md): what is atomic in the example above, when a handler may run again after a crash or shutdown, why there is no global ordering, and how to stop duplicate side effects with deduplication keys and a durable receipt.

@@ -75,6 +75,8 @@ How deduplication works (the key is stored in the `insert_id` column):
 - **Per consumer.** For a payload with several consumers, only the consumers that already have the key pending are skipped.
 - **Concurrent producers.** Two requests producing the same deduplication key at the same moment, in separate transactions, can both pass the check. The unique index on `(insert_id, consumer_type)` then stops the second, and its `SaveChangesAsync` throws `DbUpdateException`.
 
+Pending deduplication only covers messages that are still queued. It is not a durable idempotency record: once a message has been consumed or poisoned, the same key is accepted again, and it says nothing about side effects a consumer already applied. See [Deduplication while pending versus durable idempotency](delivery-guarantees.md#deduplication-while-pending-versus-durable-idempotency) for the contrast, `MessageId` versus `DeduplicationKey`, and the transactional receipt pattern.
+
 Summary
 
 - **Transactional Persistence**: Produce messages along with changes to your `DbContext` before calling `SaveChangesAsync`, ensuring your domain changes and the messages they produce are persisted transactionally. Nothing is written until you save.

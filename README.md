@@ -36,6 +36,7 @@ Check out [this video](https://www.youtube.com/watch?v=DOaDpHh1FsQ) from Derek C
   - [Producing messages](https://timmoth.github.io/AsyncMonolith/guides/producing-messages/)
   - [Scheduling messages](https://timmoth.github.io/AsyncMonolith/guides/scheduling-messages/)
   - [Consuming messages](https://timmoth.github.io/AsyncMonolith/guides/consuming-messages/)
+  - [Delivery guarantees](https://timmoth.github.io/AsyncMonolith/guides/delivery-guarantees/)
   - [Changing messages](https://timmoth.github.io/AsyncMonolith/guides/changing-messages/)
   - [Open Telemetry](https://timmoth.github.io/AsyncMonolith/guides/opentelemetry/)
 
