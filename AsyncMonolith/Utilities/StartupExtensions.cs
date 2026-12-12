@@ -177,14 +177,8 @@ public static class StartupExtensions
 
     internal static ConsumerRegistry BuildConsumerRegistry(Type[] typesToScan, AsyncMonolithOptions settings)
     {
-        var consumerServiceDictionary = new Dictionary<string, Type>();
-        var payloadConsumerDictionary = new Dictionary<string, List<string>>();
-        var consumerTimeoutDictionary = new Dictionary<string, int>();
-        var consumerAttemptsDictionary = new Dictionary<string, int>();
-        var consumerExecutionModeDictionary = new Dictionary<string, ConsumerExecutionMode>();
+        var descriptors = new Dictionary<string, ConsumerDescriptor>();
         var payloadTypeDictionary = new Dictionary<string, Type>();
-
-        var consumerRailIdDictionary = new Dictionary<string, int>();
 
         foreach (var consumerType in FindConsumerTypes(typesToScan))
         {
@@ -203,7 +197,6 @@ public static class StartupExtensions
                 timeoutDuration = timeoutAttribute.Seconds;
             }
 
-            consumerTimeoutDictionary[consumerName] = timeoutDuration;
 
             var maxAttempts = settings.MaxAttempts;
             attribute = Attribute.GetCustomAttribute(consumerType, typeof(ConsumerAttemptsAttribute));
@@ -218,7 +211,6 @@ public static class StartupExtensions
                 maxAttempts = attemptsAttribute.Attempts;
             }
 
-            consumerAttemptsDictionary[consumerName] = maxAttempts;
 
             var consumerExecutionMode = ConsumerExecutionMode.Parallel;
             attribute = Attribute.GetCustomAttribute(consumerType, typeof(ConsumerExecutionModeAttribute));
@@ -227,7 +219,6 @@ public static class StartupExtensions
                 consumerExecutionMode = executionModeAttribute.ExecutionMode;
             }
             
-            consumerExecutionModeDictionary[consumerName] = consumerExecutionMode;
 
             var consumerRailId = 0;
             attribute = Attribute.GetCustomAttribute(consumerType, typeof(ConsumerRailIdAttribute));
@@ -242,39 +233,32 @@ public static class StartupExtensions
                 consumerRailId = consumerRailIdAttribute.RailId;
             }
             
-            consumerRailIdDictionary[consumerName] = consumerRailId;
 
             // Get the generic argument (T) of the consumer type
             var payloadType = ConsumerInvoker.PayloadTypeOf(consumerType)!;
 
-            if (!consumerServiceDictionary.TryAdd(consumerName, consumerType))
+            var payloadName = RegisterPayloadName(payloadTypeDictionary, payloadType);
+            var descriptor = new ConsumerDescriptor(consumerName, consumerType, payloadName, payloadType,
+                timeoutDuration, maxAttempts, consumerRailId, consumerExecutionMode);
+            if (!descriptors.TryAdd(consumerName, descriptor))
             {
                 throw new InvalidOperationException(
-                    $"Consumer: '{consumerName}' already defined by '{consumerServiceDictionary[consumerName].FullName}' and '{consumerType.FullName}'. Give one a unique name with [ConsumerName].");
+                    $"Consumer: '{consumerName}' already defined by '{descriptors[consumerName].Type.FullName}' and '{consumerType.FullName}'. Give one a unique name with [ConsumerName].");
             }
-
-            var payloadName = RegisterPayloadName(payloadTypeDictionary, payloadType);
-            if (!payloadConsumerDictionary.TryGetValue(payloadName, out var payloadConsumers))
-            {
-                payloadConsumerDictionary[payloadName] = payloadConsumers = new List<string>();
-            }
-
-            payloadConsumers.Add(consumerName);
         }
 
+        var registry = new ConsumerRegistry(descriptors, settings);
         foreach (var consumerPayload in typesToScan
             .Where(t => t is { IsClass: true, IsAbstract: false } && t.IsAssignableTo(typeof(IConsumerPayload)))
             .Select(t => RegisterPayloadName(payloadTypeDictionary, t)))
         {
-            if (!payloadConsumerDictionary.ContainsKey(consumerPayload))
+            if (!registry.HasPayload(consumerPayload))
             {
                 throw new InvalidOperationException($"No consumers exist for payload: '{consumerPayload}'");
             }
         }
 
-        return new ConsumerRegistry(consumerServiceDictionary, payloadConsumerDictionary,
-            consumerTimeoutDictionary, consumerAttemptsDictionary, consumerRailIdDictionary,
-            consumerExecutionModeDictionary, settings);
+        return registry;
     }
 
     private sealed class ConsumerAssemblies : HashSet<Assembly>;

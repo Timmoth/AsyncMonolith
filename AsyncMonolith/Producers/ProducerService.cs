@@ -65,10 +65,10 @@ internal sealed class ProducerService<T> : IProducerService where T : DbContext
     }
 
     /// <summary>Produces the message for a due schedule. Used by the scheduled message processor.</summary>
-    internal void ProduceScheduled(ScheduledMessage message)
+    internal void ProduceScheduled(ScheduledMessage message, long? firedAt = null)
     {
         Add(message.PayloadType, message.Payload, _consumerRegistry.ResolvePayloadConsumerTypes(message.PayloadType),
-            null, _idGenerator.GenerateId(), null);
+            firedAt, _idGenerator.GenerateId(), null, firedAt);
     }
 
     private async Task Produce<TPayload>(TPayload payload, long availableAfter, string? deduplicationKey,
@@ -123,9 +123,9 @@ internal sealed class ProducerService<T> : IProducerService where T : DbContext
     }
 
     private void Add(string payloadType, string payload, IEnumerable<string> consumers, long? availableAfter,
-        string deduplicationKey, Activity? activity)
+        string deduplicationKey, Activity? activity, long? createdAt = null)
     {
-        var currentTime = _timeProvider.GetUtcNow().ToUnixTimeSeconds();
+        var currentTime = createdAt ?? _timeProvider.GetUtcNow().ToUnixTimeSeconds();
         var set = _dbContext.Set<ConsumerMessage>();
         foreach (var consumer in consumers)
         {

@@ -16,6 +16,31 @@ namespace AsyncMonolith.Tests;
 /// </summary>
 public class RobustnessTests
 {
+    [Fact]
+    public async Task A_schedule_fired_using_database_time_is_immediately_due_on_that_clock()
+    {
+        await using var host = await SqliteTestHost.Create(o => o.UseDatabaseClock = true);
+        await host.Schedule(new SingleConsumerMessage { Name = "tick" }, "* * * * *");
+        host.Time.SetUtcNow(DateTimeOffset.UtcNow.AddDays(2));
+        (await host.ScheduledProcessor.ProcessBatch(TestContext.Current.CancellationToken)).ShouldBe(1);
+        var row = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        row.CreatedAt.ShouldBe(row.AvailableAfter);
+        (await host.ConsumerProcessor.ProcessBatch(TestContext.Current.CancellationToken)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Database_clock_protects_a_live_lease_from_a_worker_clock_jump()
+    {
+        await using var host = await SqliteTestHost.Create(o => o.UseDatabaseClock = true);
+        await host.Produce(new SingleConsumerMessage { Name = "leased" });
+        var token = TestContext.Current.CancellationToken;
+        var claim = (await host.ConsumerProcessor.ClaimBatch(token)).ShouldHaveSingleItem();
+        host.Time.SetUtcNow(DateTimeOffset.UtcNow.AddHours(2));
+        (await host.ConsumerProcessor.ClaimBatch(token)).ShouldBeEmpty();
+        (await host.ConsumerProcessor.Store.RenewLease(claim, token)).ShouldBeTrue();
+        claim.Message.AvailableAfter.ShouldBeLessThan(host.Now);
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -160,7 +185,7 @@ public class RobustnessTests
         var claimed = (await host.ConsumerProcessor.ClaimBatch(Ct)).ShouldHaveSingleItem();
         await host.Change(db => db.ConsumerMessages.Single().AvailableAfter = claimed.Message.AvailableAfter + 100);
 
-        var outcome = await host.ConsumerProcessor.Complete(claimed, success: false, Ct, "failed");
+        var outcome = await host.ConsumerProcessor.Store.Complete(claimed, success: false, Ct, "failed");
 
         outcome.ShouldBe(MessageOutcome.LeaseLost);
         (await host.PoisonedMessages()).ShouldBeEmpty();

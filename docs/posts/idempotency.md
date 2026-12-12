@@ -21,7 +21,7 @@ await _dbContext.SaveChangesAsync();
 await _emailService.SendCancellationEmail(order.Id);
 ```
 
-You may notice an additional issue with the above example. If the `EmailService` throws an exception, the message will be retried but will exit early since the `Status` has already been set to `cancelled`. This problem can be solved by using [AsyncMonolith](https://github.com/Timmoth/AsyncMonolith) to emit an `OrderCancelled` event transactionally along with the changes to your domain, which subsequently invokes a handler that sends an email. Check out the post on the [Transactional Outbox](../transactional-outbox) pattern to learn more.
+You may notice an additional issue with the above example. If the `EmailService` throws an exception, the message will be retried but will exit early since the `Status` has already been set to `cancelled`. This problem can be solved by using [AsyncMonolith](https://github.com/Timmoth/AsyncMonolith) to emit an `OrderCancelled` event transactionally along with the changes to your domain, which subsequently invokes a handler that sends an email. Check out the post on the [Transactional Outbox](transactional-outbox.md) pattern to learn more.
 
 The revised version using AsyncMonolith may look like this:
 

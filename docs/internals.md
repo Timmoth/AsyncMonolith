@@ -34,3 +34,5 @@ Reads due schedules and, for each one, moves it to its next occurrence (conditio
 
 - After a batch that wasn't full a processor waits `IdlePollInterval`; after a full batch it waits `BusyPollInterval`. While batches keep failing (for example during a database outage) the wait doubles up to 30 seconds.
 - Consumers and payloads are found by scanning the registered assemblies at startup, and the registry is checked for name clashes and payloads without consumers when the host starts.
+
+See [Delivery guarantees](guides/delivery-guarantees.md) for transaction boundaries, ordering and safe replay.

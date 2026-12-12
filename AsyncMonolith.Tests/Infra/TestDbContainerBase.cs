@@ -51,6 +51,18 @@ public abstract class TestDbContainerBase : IAsyncLifetime
         }
     }
 
+    internal async Task<long> ReadUtcSeconds(CancellationToken cancellationToken)
+    {
+        var container = DbContainer ?? throw new InvalidOperationException("Database container has not started.");
+        var result = await container.ExecAsync(["date", "-u", "+%s"], cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Reading container UTC failed: {result.Stderr}");
+        }
+
+        return long.Parse(result.Stdout.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (DbContainer is not null)

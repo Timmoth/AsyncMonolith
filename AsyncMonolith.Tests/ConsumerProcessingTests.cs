@@ -537,7 +537,7 @@ public class ConsumerProcessingTests
         host.Invocations.GetInvocationCount(nameof(TimeoutConsumer)).ShouldBe(0);
 
         // Once the lease expires, the message is processed again and the crashed attempt counts.
-        host.Time.Advance(TimeSpan.FromSeconds(1 + ConsumerMessageProcessor<TestDbContext>.LeaseGracePeriodSeconds));
+        host.Time.Advance(TimeSpan.FromSeconds(1 + ConsumerMessageStore<TestDbContext>.LeaseGracePeriodSeconds));
         (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(1);
         host.Invocations.GetInvocationCount(nameof(TimeoutConsumer)).ShouldBe(1);
     }
@@ -551,13 +551,13 @@ public class ConsumerProcessingTests
         host.Time.Advance(TimeSpan.FromSeconds(first.Message.AvailableAfter - host.Now + 1));
         var second = (await host.ConsumerProcessor.ClaimBatch(Ct)).ShouldHaveSingleItem();
 
-        var outcome = await host.ConsumerProcessor.Complete(first, success: false, Ct, "stale failure");
+        var outcome = await host.ConsumerProcessor.Store.Complete(first, success: false, Ct, "stale failure");
 
         outcome.ShouldBe(MessageOutcome.LeaseLost);
         var pending = (await host.ConsumerMessages()).ShouldHaveSingleItem();
         pending.AvailableAfter.ShouldBe(second.Message.AvailableAfter);
         pending.LastError.ShouldBeNull();
-        (await host.ConsumerProcessor.Complete(second, success: true, Ct)).ShouldBe(MessageOutcome.Consumed);
+        (await host.ConsumerProcessor.Store.Complete(second, success: true, Ct)).ShouldBe(MessageOutcome.Consumed);
         (await host.ConsumerMessages()).ShouldBeEmpty();
     }
 
@@ -571,7 +571,7 @@ public class ConsumerProcessingTests
         // Another processor re-claimed the message after our lease expired.
         await host.Change(db => db.ConsumerMessages.Single().AvailableAfter = claimed.Message.AvailableAfter + 100);
 
-        await host.ConsumerProcessor.Complete(claimed, success: true, Ct);
+        await host.ConsumerProcessor.Store.Complete(claimed, success: true, Ct);
 
         (await host.ConsumerMessages()).ShouldHaveSingleItem();
     }
@@ -587,8 +587,8 @@ public class ConsumerProcessingTests
         host.Time.Advance(TimeSpan.FromSeconds(41));
         var takenOver = (await host.ConsumerProcessor.ClaimBatch(Ct)).ShouldHaveSingleItem();
 
-        (await host.ConsumerProcessor.RenewLease(claimed, Ct)).ShouldBeFalse();
-        (await host.ConsumerProcessor.Release(claimed, Ct)).ShouldBe(MessageOutcome.LeaseLost);
+        (await host.ConsumerProcessor.Store.RenewLease(claimed, Ct)).ShouldBeFalse();
+        (await host.ConsumerProcessor.Store.Release(claimed, Ct)).ShouldBe(MessageOutcome.LeaseLost);
 
         // The message is still held by the takeover: the old owner's release restored nothing.
         var pending = (await host.ConsumerMessages()).ShouldHaveSingleItem();
@@ -622,7 +622,7 @@ public class ConsumerProcessingTests
         }));
 
         await Should.ThrowAsync<DbUpdateException>(() =>
-            host.ConsumerProcessor.Complete(claimed, success: false, Ct));
+            host.ConsumerProcessor.Store.Complete(claimed, success: false, Ct));
 
         // The pending row is restored by the rollback: not deleted, and no new poisoned row added.
         var pending = (await host.ConsumerMessages()).ShouldHaveSingleItem();
