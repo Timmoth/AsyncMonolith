@@ -23,10 +23,10 @@ nav:
   - Tests 🐞: tests.md
   - Benchmarks ⏱️: benchmarks.md
   - Guides:
+      - Delivery guarantees: guides/delivery-guarantees.md
       - Producing messages: guides/producing-messages.md
       - Scheduling messages: guides/scheduling-messages.md
       - Consuming messages: guides/consuming-messages.md
-      - Delivery guarantees: guides/delivery-guarantees.md
       - Changing messages: guides/changing-messages.md
       - Opentelemetry: guides/opentelemetry.md
       - Schema without EF migrations: guides/schema-without-migrations.md

@@ -30,6 +30,47 @@ public class AbandonedConsumerTests
     }
 
     [Fact]
+    public async Task Already_finished_run_releases_capacity_even_when_persistence_completes_inline()
+    {
+        await using var host = await SqliteTestHost.Create(o => o.MaxAbandonedConsumersPerRail = 1);
+        await host.Produce(new StubbornMessage());
+        var processor = host.ConsumerProcessor;
+        var claim = (await processor.ClaimBatch(Ct)).ShouldHaveSingleItem();
+        processor.TrackAbandoned(claim, "timeout", Task.CompletedTask, System.Diagnostics.Stopwatch.GetTimestamp());
+        await processor.WaitForAbandoned().WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        processor.AtAbandonedLimit().ShouldBeFalse();
+        await host.Produce(new SingleConsumerMessage { Name = "next" });
+        (await processor.ProcessBatch(Ct)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Synchronous_consumer_does_not_block_the_rail_past_its_deadline()
+    {
+        await using var host = await SqliteTestHost.Create(o => o.BatchSize = 1, fileDatabase: true);
+        using var gate = new ManualResetEventSlim();
+        host.Services.GetRequiredService<ConsumerHook>().OnConsume = _ =>
+        {
+            gate.Wait(TimeSpan.FromSeconds(15), Ct);
+            return Task.CompletedTask;
+        };
+        await host.Produce(new StubbornMessage());
+        try
+        {
+            (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(0);
+            host.ConsumerProcessor.WaitForAbandoned().IsCompleted.ShouldBeFalse();
+            await host.Produce(new SingleConsumerMessage { Name = "next" });
+            (await host.ConsumerProcessor.ProcessBatch(Ct)).ShouldBe(1);
+        }
+        finally
+        {
+            gate.Set();
+            await host.ConsumerProcessor.WaitForAbandoned().WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        }
+
+        host.Invocations.GetInvocationCount("StubbornConsumer:scope still usable").ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Shutdown_waits_for_every_run_of_a_message_abandoned_twice()
     {
         await using var host = await SqliteTestHost.Create(fileDatabase: true);

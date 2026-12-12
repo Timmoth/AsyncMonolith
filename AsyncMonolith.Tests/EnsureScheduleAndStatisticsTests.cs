@@ -37,6 +37,38 @@ public class EnsureScheduleAndStatisticsTests
     }
 
     [Fact]
+    public async Task Ensure_twice_before_save_reuses_the_pending_schedule()
+    {
+        await using var host = await SqliteTestHost.Create();
+        using var scope = host.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IScheduleService>();
+        var id = await service.EnsureSchedule(new SingleConsumerMessage { Name = "first" },
+            "0 0 9 * * *", "UTC", "nightly", Ct);
+        (await service.EnsureSchedule(new SingleConsumerMessage { Name = "latest" },
+            "0 0 8 * * *", "UTC", "nightly", Ct)).ShouldBe(id);
+        await scope.ServiceProvider.GetRequiredService<TestDbContext>().SaveChangesAsync(Ct);
+        var row = (await host.ScheduledMessages()).ShouldHaveSingleItem();
+        row.Payload.ShouldContain("latest");
+        row.AvailableAfter.ShouldBe(Utc("2020-09-01T08:00:00Z"));
+    }
+
+    [Fact]
+    public async Task Ensure_updates_an_existing_schedule_with_no_tracking_defaults()
+    {
+        await using var host = await SqliteTestHost.Create();
+        var id = await Ensure(host, "old", "0 0 9 * * *");
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TestDbContext>();
+        db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
+        (await scope.ServiceProvider.GetRequiredService<IScheduleService>().EnsureSchedule(
+            new SingleConsumerMessage { Name = "new" }, "0 0 8 * * *", "UTC", "nightly", Ct)).ShouldBe(id);
+        await db.SaveChangesAsync(Ct);
+        var row = (await host.ScheduledMessages()).ShouldHaveSingleItem();
+        row.Payload.ShouldContain("new");
+        row.AvailableAfter.ShouldBe(Utc("2020-09-01T08:00:00Z"));
+    }
+
+    [Fact]
     public async Task EnsureSchedule_creates_the_schedule_when_missing()
     {
         await using var host = await SqliteTestHost.Create();

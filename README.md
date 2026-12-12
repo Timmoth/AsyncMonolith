@@ -36,7 +36,6 @@ Check out [this video](https://www.youtube.com/watch?v=DOaDpHh1FsQ) from Derek C
   - [Producing messages](https://timmoth.github.io/AsyncMonolith/guides/producing-messages/)
   - [Scheduling messages](https://timmoth.github.io/AsyncMonolith/guides/scheduling-messages/)
   - [Consuming messages](https://timmoth.github.io/AsyncMonolith/guides/consuming-messages/)
-  - [Delivery guarantees](https://timmoth.github.io/AsyncMonolith/guides/delivery-guarantees/)
   - [Changing messages](https://timmoth.github.io/AsyncMonolith/guides/changing-messages/)
   - [Open Telemetry](https://timmoth.github.io/AsyncMonolith/guides/opentelemetry/)
 
@@ -96,3 +95,5 @@ Come say hello on the [Discord server](https://discord.gg/ZPqVWptK5B)
 - **🌟 Star this repository**: It means a lot to me and helps with exposure.
 - **🪲 Report bugs**: Report any bugs you find by creating an issue.
 - **📝 Contribute**: Read the [contribution guide](https://timmoth.github.io/AsyncMonolith/contributing) then pick up or create an issue.
+
+See [Delivery guarantees](docs/guides/delivery-guarantees.md) for transaction boundaries, ordering and safe replay.

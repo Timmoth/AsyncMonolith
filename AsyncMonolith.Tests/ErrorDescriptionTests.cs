@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using AsyncMonolith.Tests.Infra;
 using AsyncMonolith.Utilities;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace AsyncMonolith.Tests;
@@ -10,7 +11,8 @@ public class ErrorDescriptionTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static async Task<(string? LastError, Activity Activity)> FailOnce(Func<Exception, string?>? describe)
+    private static async Task<(string? LastError, Activity Activity)> FailOnce(
+        Func<Exception, string?>? describe, Exception? failure = null)
     {
         var consumed = new List<Activity>();
         using var listener = new ActivityListener
@@ -35,7 +37,15 @@ public class ErrorDescriptionTests
         using (var request = source.StartActivity("request")!)
         {
             traceId = request.TraceId;
-            await host.Produce(new ExceptionConsumerMessage { Name = "x" });
+            if (failure is null)
+            {
+                await host.Produce(new ExceptionConsumerMessage { Name = "x" });
+            }
+            else
+            {
+                host.Services.GetRequiredService<ConsumerHook>().OnConsume = _ => Task.FromException(failure);
+                await host.Produce(new StubbornMessage());
+            }
         }
 
         await host.ConsumerProcessor.ProcessBatch(Ct);
@@ -47,6 +57,26 @@ public class ErrorDescriptionTests
                 consumed.Single(a => a.OperationName == AsyncMonolithInstrumentation.ProcessConsumerMessageActivity &&
                                      a.TraceId == traceId));
         }
+    }
+
+    [Fact]
+    public async Task Dependency_timeout_is_a_consumer_failure()
+    {
+        var (error, span) = await FailOnce(e => e.GetType().Name, new TimeoutException("dependency"));
+        error.ShouldBe("TimeoutException");
+        span.GetTagItem("exception.type").ShouldBe("System.TimeoutException");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Suppressed_errors_never_reach_the_span(bool cancellation)
+    {
+        var (_, span) = await FailOnce(_ => null, cancellation
+            ? new OperationCanceledException("private-marker")
+            : new TimeoutException("private-marker"));
+        span.StatusDescription.ShouldBeNull();
+        span.GetTagItem("exception.message").ShouldBeNull();
     }
 
     [Fact]

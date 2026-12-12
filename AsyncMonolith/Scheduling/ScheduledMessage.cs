@@ -67,13 +67,15 @@ public class ScheduledMessage
     /// </summary>
     /// <param name="timeProvider">The time provider.</param>
     /// <returns>The next occurrence of the scheduled message in Unix timestamp format.</returns>
-    internal long GetNextOccurrence(TimeProvider timeProvider)
+    internal long GetNextOccurrence(TimeProvider timeProvider) => GetNextOccurrence(timeProvider.GetUtcNow());
+
+    internal long GetNextOccurrence(DateTimeOffset now)
     {
         var expression = Cron.Parse(CronExpression);
 
         // Throws TimeZoneNotFoundException for an unknown time zone.
         var timezone = TimeZoneInfo.FindSystemTimeZoneById(CronTimeZone);
-        var next = expression.GetNextOccurrence(timeProvider.GetUtcNow(), timezone) ??
+        var next = expression.GetNextOccurrence(now, timezone) ??
                    throw new InvalidOperationException(
                        $"The cron expression '{CronExpression}' never occurs after now in time zone '{CronTimeZone}'.");
         return next.ToUnixTimeSeconds();

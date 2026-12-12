@@ -4,7 +4,7 @@
 - **Multiple instances**: Any number of app instances can process the same tables, with any database. A processor claims each message with a conditional update, so a message is only ever claimed by one processor at a time, and each schedule occurrence fires once. On PostgreSQL, SQL Server, MySQL, MariaDB and Oracle, processors also lock rows while claiming, so processors skip each other's batches instead of competing for them.
 - **Rails**: Each rail (`[ConsumerRailId]`) gets its own processor, so a slow consumer on one rail doesn't hold up consumers on another. A message's rail is stored when it is produced. If you move a consumer to another rail, its pending messages are moved to the new rail when the app starts (and hourly after that), so changing `[ConsumerRailId]` is safe. Messages for a consumer that no longer exists, on a rail with no processor, are logged as a warning, because nothing will ever process them.
 - **Batching**: Consumer messages will be read from the `consumer_messages` table in batches defined by `BatchSize`.
-- **Idempotency**: Ensure your Consumers are idempotent, since they will be retried on failure. See [Deduplication while pending versus durable idempotency](delivery-guarantees.md#deduplication-while-pending-versus-durable-idempotency) for how pending deduplication differs from a durable receipt, and [Failure scenarios](delivery-guarantees.md#failure-scenarios) for every way a handler can run again.
+- **Idempotency**: Ensure your Consumers are idempotent, since they will be retried on failure.
 - **Timeout**: Consumers timeout after the number of seconds defined by the `ConsumerTimeout` attribute or the `DefaultConsumerTimeout` if not set. **Pass the `CancellationToken` to everything your consumer awaits.** A consumer that ignores it is abandoned two seconds after its timeout so its rail can carry on, but it may keep running in the background while the message is retried.
 
 Consumers implement `IConsumer<TPayload>`. The `ConsumeContext` describes the message and this attempt: `MessageId`, `DeduplicationKey`, `Attempt` (starting at 1), `MaxAttempts`, `IsLastAttempt`, `CreatedAt`, `ConsumerName`, `PayloadName` and `TraceId`. Use them for idempotency checks and logging.
@@ -33,7 +33,14 @@ public class DeleteUsersPosts : IConsumer<UserDeleted>
 
 ## Ordering
 
-Messages are taken in due order (`available_after`, then `id`), but **delivery order is not guaranteed**: messages due in the same second are effectively arbitrary, batches run in parallel by default, `[ConsumerExecutionMode(ConsumerExecutionMode.Sequential)]` only runs one consumer's messages one at a time within a batch on one processor, and retries, rails, other instances and clock skew all reorder delivery. The full rules, and why there is no global FIFO, are in [Delivery guarantees](delivery-guarantees.md#ordering).
+Messages are taken in the order they became due (`available_after`), but **delivery order is not guaranteed**:
+
+- `available_after` is stored in whole seconds. Messages due in the same second are taken in `id` order, and ids are random, so their order is effectively arbitrary.
+- A failed message is retried once its retry delay has passed, after messages that became due before then.
+- A delayed message (`Produce(payload, delay)`) is taken when it becomes due, after older messages that were due earlier, and before newer ones that become due later.
+
+Taking messages in due order follows the `(rail_id, available_after)` index, so a fetch locks only the batch it returns and several processors take different batches at the same time.
+- Messages in a batch run in parallel by default. `[ConsumerExecutionMode(ConsumerExecutionMode.Sequential)]` only runs one consumer's messages one at a time **within a batch on one processor**. It doesn't order them across batches, retries, rails or app instances.
 
 Design consumers so the order of messages doesn't matter, for example by checking the current state of the data rather than relying on earlier messages having run.
 
@@ -46,8 +53,8 @@ Design consumers so the order of messages doesn't matter, for example by checkin
   ```csharp
   options.DescribeError = e => e.GetType().FullName; // the type only, never the message
   ```
-- **Interrupted processing**: A message is leased while its consumer runs, so an interrupted attempt counts and the message becomes available again once the lease expires (with a graceful shutdown being the exception: the message is released at once and the attempt is not counted). What a crash, shutdown, lease expiry and replay each leave in storage is covered in [Failure scenarios](delivery-guarantees.md#failure-scenarios).
-- **Manual Intervention**: Use `IPoisonedMessageService` to count, list, retry or delete poisoned messages. Retrying moves a message back to `consumer_messages` with its attempts reset. Changes are saved immediately. See the manual-replay row of the [failure table](delivery-guarantees.md#failure-scenarios) for what replay does to ids and side effects.
+- **Interrupted processing**: A message is leased while its consumer runs. If the app stops mid-message, the message becomes available again once its consumer timeout plus 30 seconds has passed, and the interrupted attempt counts.
+- **Manual Intervention**: Use `IPoisonedMessageService` to count, list, retry or delete poisoned messages. Retrying moves a message back to `consumer_messages` with its attempts reset. Changes are saved immediately.
 - **Retention**: Set `PoisonedMessageRetention` (for example `TimeSpan.FromDays(30)`) to delete poisoned messages that old, measured from when they were last due. It runs about once an hour. By default they are kept.
 - **Monitoring**: Periodically monitor the `poisoned_messages` table to ensure there are not too many failed messages.
 
@@ -70,3 +77,5 @@ public class FailedMessagesController(IPoisonedMessageService poisoned) : Contro
 - `Poisoned` and `Schedules`: row counts
 
 Counting reads every row of `consumer_messages` (in one query), so the cost grows with the queue, and grows most during a backlog, when health checks matter most. If a health check uses it and is probed every few seconds by several instances, cache the result for a few seconds rather than reading it on every probe.
+
+See [Delivery guarantees](delivery-guarantees.md) for transaction boundaries, ordering and safe replay.

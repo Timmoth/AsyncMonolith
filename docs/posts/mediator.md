@@ -67,7 +67,7 @@ Handlers can be unit tested in isolation.
 
 One issue with the mediator pattern is that a part of your system could fail without recourse. For instance, if the `CancelShipmentHandler` fails, your system could be left in an inconsistent state since the order has been canceled, the email has been sent but shipment will still be made.
 
-[AsyncMonolith](https://github.com/Timmoth/AsyncMonolith) acts as a mediator, providing the benefits of decoupling while ensuring transactional consistency by using the [Transactional Outbox](../transactional-outbox) pattern. This ensures that each message is stored in your database before being handled, so if anything fails, it will be retried multiple times before being moved into a `poisoned_messages` table where you can manually intervene.
+[AsyncMonolith](https://github.com/Timmoth/AsyncMonolith) acts as a mediator, providing the benefits of decoupling while ensuring transactional consistency by using the [Transactional Outbox](transactional-outbox.md) pattern. This ensures that each message is stored in your database before being handled, so if anything fails, it will be retried multiple times before being moved into a `poisoned_messages` table where you can manually intervene.
 
 Refactoring the above scenario to use AsyncMonolith may look like this:
 
