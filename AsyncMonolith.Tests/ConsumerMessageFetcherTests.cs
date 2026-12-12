@@ -53,9 +53,9 @@ public class ConsumerMessageFetcherTests : DbTestsBase
         var db = services.GetRequiredService<TestDbContext>();
         var token = TestContext.Current.CancellationToken;
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        var before = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds();
+        var before = await container.ReadUtcSeconds(token);
         var now = await Database.WorkerClock.Now(db, FakeTime, true, token);
-        now.ShouldBeInRange(before, DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeSeconds());
+        now.ShouldBeInRange(before, await container.ReadUtcSeconds(token));
     }
 
     [IntegrationTheory]
