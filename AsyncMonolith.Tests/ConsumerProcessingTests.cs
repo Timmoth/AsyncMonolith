@@ -1,6 +1,7 @@
 using AsyncMonolith.Consumers;
 using AsyncMonolith.Tests.Infra;
 using AsyncMonolith.Utilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Shouldly;
@@ -573,5 +574,64 @@ public class ConsumerProcessingTests
         await host.ConsumerProcessor.Complete(claimed, success: true, Ct);
 
         (await host.ConsumerMessages()).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task A_stale_claim_cannot_renew_its_lease()
+    {
+        await using var host = await SqliteTestHost.Create();
+        await host.Produce(new SingleConsumerMessage { Name = "a" });
+        var claimed = (await host.ConsumerProcessor.ClaimBatch(Ct)).ShouldHaveSingleItem();
+
+        // Let the lease run out and another processor claim it.
+        host.Time.Advance(TimeSpan.FromSeconds(41));
+        var takenOver = (await host.ConsumerProcessor.ClaimBatch(Ct)).ShouldHaveSingleItem();
+
+        (await host.ConsumerProcessor.RenewLease(claimed, Ct)).ShouldBeFalse();
+        (await host.ConsumerProcessor.Release(claimed, Ct)).ShouldBe(MessageOutcome.LeaseLost);
+
+        // The message is still held by the takeover: the old owner's release restored nothing.
+        var pending = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        pending.AvailableAfter.ShouldBe(takenOver.Message.AvailableAfter);
+        pending.Attempts.ShouldBe(takenOver.Message.Attempts);
+    }
+
+    [Fact]
+    public async Task A_poisoned_insert_failure_rolls_back_and_restores_the_pending_message()
+    {
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
+        await host.Produce(new ExceptionConsumerMessage { Name = "boom" }, deduplicationKey: "insert-1");
+        var message = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        var claimed = (await host.ConsumerProcessor.ClaimBatch(Ct)).ShouldHaveSingleItem();
+        claimed.Message.Attempts.ShouldBe(1);
+
+        // A poisoned row with the same id already exists: the poison insert must fail and roll back.
+        await host.Change(db => db.PoisonedMessages.Add(new PoisonedMessage
+        {
+            Id = message.Id,
+            Attempts = message.Attempts,
+            AvailableAfter = message.AvailableAfter,
+            ConsumerType = message.ConsumerType,
+            CreatedAt = message.CreatedAt,
+            Payload = message.Payload,
+            PayloadType = message.PayloadType,
+            DeduplicationKey = message.DeduplicationKey,
+            RailId = message.RailId,
+            TraceId = null,
+            SpanId = null
+        }));
+
+        await Should.ThrowAsync<DbUpdateException>(() =>
+            host.ConsumerProcessor.Complete(claimed, success: false, Ct));
+
+        // The pending row is restored by the rollback: not deleted, and no new poisoned row added.
+        var pending = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        pending.Id.ShouldBe(message.Id);
+        pending.Attempts.ShouldBe(1);
+        pending.AvailableAfter.ShouldBe(claimed.Message.AvailableAfter);
+        pending.LastError.ShouldBeNull();
+        var poisoned = await host.PoisonedMessages();
+        poisoned.Count.ShouldBe(1);
+        poisoned.Single().Id.ShouldBe(message.Id);
     }
 }

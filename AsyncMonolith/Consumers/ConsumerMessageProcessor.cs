@@ -15,13 +15,13 @@ namespace AsyncMonolith.Consumers;
 /// <typeparam name="T">The type of the DbContext.</typeparam>
 internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : DbContext
 {
-    private readonly IConsumerMessageFetcher _consumerMessageFetcher;
     private readonly ConsumerRegistry _consumerRegistry;
     private readonly ILogger<ConsumerMessageProcessor<T>> _logger;
     private readonly IOptions<AsyncMonolithOptions> _options;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
     private readonly AsyncMonolithMetrics _metrics;
+    private readonly ConsumerMessageStore<T> _store;
 
     private int _railId;
 
@@ -57,8 +57,9 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         _consumerRegistry = consumerRegistry;
         _options = options;
         _scopeFactory = scopeFactory;
-        _consumerMessageFetcher = consumerMessageFetcher;
         _metrics = metrics;
+        _store = new ConsumerMessageStore<T>(consumerMessageFetcher, consumerRegistry, options, timeProvider,
+            scopeFactory);
     }
 
     /// <summary>
@@ -244,51 +245,14 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     /// <returns>The claimed messages, with their attempt counted and their lease in AvailableAfter.</returns>
     internal async Task<List<ClaimedMessage>> ClaimBatch(CancellationToken cancellationToken)
     {
-        using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
         var currentTime = _timeProvider.GetUtcNow().ToUnixTimeSeconds();
-        var messages = await _consumerMessageFetcher.Fetch(dbContext.Set<ConsumerMessage>(), currentTime, _railId,
-            cancellationToken);
-        if (messages.Count == 0)
+        var claimed = await _store.ClaimBatch(_railId, currentTime, cancellationToken);
+        foreach (var message in claimed)
         {
-            return [];
+            _metrics.Lag.Record(Math.Max(0, currentTime - message.DueAt),
+                new KeyValuePair<string, object?>("consumer_type", message.Message.ConsumerType));
         }
 
-        // Claim each message only if it is unchanged since it was read. Another processor (in this app or another
-        // instance) that claimed it first has changed its attempts and due time, so the update matches nothing.
-        var claimed = new List<ClaimedMessage>(messages.Count);
-        var queuedBehind = new Dictionary<string, int>();
-        foreach (var message in messages)
-        {
-            var dueAt = message.AvailableAfter;
-            var attempts = message.Attempts;
-            var leaseUntil = currentTime + LeaseSeconds(message, QueuePosition(message, queuedBehind));
-
-            // Every attempt was already used, but none recorded an outcome: the processor crashed or stopped, or
-            // the outcome couldn't be saved. Claim it without another attempt so it is poisoned, not run again.
-            var exhausted = attempts >= _consumerRegistry.ResolveConsumerMaxAttempts(message);
-            var nextAttempts = exhausted ? attempts : attempts + 1;
-
-            var updated = await dbContext.Set<ConsumerMessage>()
-                .Where(m => m.Id == message.Id && m.AvailableAfter == dueAt && m.Attempts == attempts)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(m => m.Attempts, nextAttempts)
-                    .SetProperty(m => m.AvailableAfter, leaseUntil), cancellationToken);
-            if (updated == 0)
-            {
-                continue;
-            }
-
-            message.Attempts = nextAttempts;
-            message.AvailableAfter = leaseUntil;
-            claimed.Add(new ClaimedMessage(message, dueAt, exhausted));
-            _metrics.Lag.Record(Math.Max(0, currentTime - dueAt),
-                new KeyValuePair<string, object?>("consumer_type", message.ConsumerType));
-        }
-
-        await transaction.CommitAsync(cancellationToken);
         return claimed;
     }
 
@@ -296,56 +260,11 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         (await Task.WhenAll(group.Select(m => ProcessAndComplete(m, cancellationToken)))).ToList();
 
     /// <summary>
-    ///     How many messages of the same sequential consumer were claimed ahead of this one in the batch, and so
-    ///     run before it. Zero for parallel consumers, whose messages all start at once.
-    /// </summary>
-    private int QueuePosition(ConsumerMessage message, Dictionary<string, int> queuedBehind)
-    {
-        if (_consumerRegistry.ResolveConsumerExecutionMode(message.ConsumerType) != ConsumerExecutionMode.Sequential)
-        {
-            return 0;
-        }
-
-        var position = queuedBehind.GetValueOrDefault(message.ConsumerType);
-        queuedBehind[message.ConsumerType] = position + 1;
-        return position;
-    }
-
-    /// <summary>
-    ///     The lease for a message with <paramref name="queuePosition" /> messages ahead of it: long enough for each
-    ///     of them to time out and be abandoned, then for this one to run to its own timeout.
-    /// </summary>
-    internal long LeaseSeconds(ConsumerMessage message, int queuePosition)
-    {
-        var timeout = _consumerRegistry.ResolveConsumerTimeout(message);
-        return timeout + LeaseGracePeriodSeconds +
-               (long)queuePosition * (timeout + (long)Math.Ceiling(AbandonGracePeriod.TotalSeconds));
-    }
-
-    /// <summary>
-    ///     Renews a claimed message's lease from now, if it still holds it. A message that waited behind others
-    ///     in a sequential group would otherwise start with part of its lease already gone.
+    ///     Renews a claimed message's lease from now, if it still holds it.
     /// </summary>
     /// <returns>False if another processor has claimed the message since.</returns>
-    internal async Task<bool> RenewLease(ClaimedMessage claimed, CancellationToken cancellationToken)
-    {
-        var message = claimed.Message;
-        var heldUntil = message.AvailableAfter;
-        var leaseUntil = _timeProvider.GetUtcNow().ToUnixTimeSeconds() + LeaseSeconds(message, 0);
-
-        using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
-        var updated = await dbContext.Set<ConsumerMessage>()
-            .Where(m => m.Id == message.Id && m.AvailableAfter == heldUntil)
-            .ExecuteUpdateAsync(s => s.SetProperty(m => m.AvailableAfter, leaseUntil), cancellationToken);
-        if (updated == 0)
-        {
-            return false;
-        }
-
-        message.AvailableAfter = leaseUntil;
-        return true;
-    }
+    internal async Task<bool> RenewLease(ClaimedMessage claimed, CancellationToken cancellationToken) =>
+        await _store.RenewLease(claimed, cancellationToken);
 
     private async Task<bool> ProcessAndComplete(ClaimedMessage claimed, CancellationToken cancellationToken)
     {
@@ -436,21 +355,12 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     /// </summary>
     internal async Task<MessageOutcome> Release(ClaimedMessage claimed, CancellationToken cancellationToken)
     {
-        var message = claimed.Message;
-        using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
-        var released = await dbContext.Set<ConsumerMessage>()
-            .Where(m => m.Id == message.Id && m.AvailableAfter == message.AvailableAfter)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(m => m.AvailableAfter, claimed.DueAt)
-                .SetProperty(m => m.Attempts, m => m.Attempts - 1), cancellationToken);
-        if (released == 0)
+        var outcome = await _store.Release(claimed, cancellationToken);
+        if (outcome == MessageOutcome.Released)
         {
-            return MessageOutcome.LeaseLost;
+            _logger.ConsumerMessageReleased(claimed.Message.ConsumerType, claimed.Message.Id);
         }
-
-        _logger.ConsumerMessageReleased(message.ConsumerType, message.Id);
-        return MessageOutcome.Released;
+        return outcome;
     }
 
     /// <summary>
@@ -458,56 +368,8 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     ///     moves it to the poisoned messages. Does nothing if the lease has since been taken over.
     /// </summary>
     internal async Task<MessageOutcome> Complete(ClaimedMessage claimed, bool success,
-        CancellationToken cancellationToken, string? error = null)
-    {
-        var message = claimed.Message;
-        using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<T>();
-        var leased = dbContext.Set<ConsumerMessage>()
-            .Where(m => m.Id == message.Id && m.AvailableAfter == message.AvailableAfter);
-
-        if (success)
-        {
-            return await leased.ExecuteDeleteAsync(cancellationToken) == 0
-                ? MessageOutcome.LeaseLost
-                : MessageOutcome.Consumed;
-        }
-
-        if (message.Attempts < _consumerRegistry.ResolveConsumerMaxAttempts(message))
-        {
-            var retryAt = _timeProvider.GetUtcNow().ToUnixTimeSeconds() +
-                          (long)_options.Value.GetRetryDelay(message.Attempts).TotalSeconds;
-            var updated = await leased.ExecuteUpdateAsync(s => s
-                .SetProperty(m => m.AvailableAfter, retryAt)
-                .SetProperty(m => m.LastError, error), cancellationToken);
-            return updated == 0 ? MessageOutcome.LeaseLost : MessageOutcome.Retrying;
-        }
-
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        if (await leased.ExecuteDeleteAsync(cancellationToken) == 0)
-        {
-            return MessageOutcome.LeaseLost;
-        }
-
-        dbContext.Set<PoisonedMessage>().Add(new PoisonedMessage
-        {
-            Id = message.Id,
-            Attempts = message.Attempts,
-            AvailableAfter = claimed.DueAt,
-            ConsumerType = message.ConsumerType,
-            CreatedAt = message.CreatedAt,
-            Payload = message.Payload,
-            PayloadType = message.PayloadType,
-            DeduplicationKey = message.DeduplicationKey,
-            TraceId = message.TraceId,
-            SpanId = message.SpanId,
-            RailId = message.RailId,
-            LastError = error
-        });
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return MessageOutcome.Poisoned;
-    }
+        CancellationToken cancellationToken, string? error = null) =>
+        await _store.Complete(claimed, success, cancellationToken, error);
 
     private static Activity? StartActivity(ConsumerMessage message)
     {
