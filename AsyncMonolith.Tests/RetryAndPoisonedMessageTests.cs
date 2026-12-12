@@ -92,7 +92,7 @@ public class RetryAndPoisonedMessageTests
     [Fact]
     public async Task Poisoned_message_keeps_the_last_error()
     {
-        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1, fileDatabase: true);
         await host.Produce(new MixedOutcomeMessage());
 
         await host.ConsumerProcessor.ProcessBatch(Ct);
@@ -103,7 +103,7 @@ public class RetryAndPoisonedMessageTests
 
     private static async Task<SqliteTestHost> HostWithPoisonedMessages(int count)
     {
-        var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
+        var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1, fileDatabase: true);
         for (var i = 0; i < count; i++)
         {
             await host.Produce(new ExceptionConsumerMessage { Name = $"boom{i}" });
@@ -190,7 +190,7 @@ public class RetryAndPoisonedMessageTests
     [Fact]
     public async Task Retry_deletes_a_poisoned_message_superseded_by_a_pending_one_with_the_same_key()
     {
-        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1, fileDatabase: true);
         await host.Produce(new ExceptionConsumerMessage { Name = "first" }, deduplicationKey: "order-42");
         await Poison(host);
         var poisoned = (await host.PoisonedMessages()).ShouldHaveSingleItem();
@@ -209,7 +209,7 @@ public class RetryAndPoisonedMessageTests
     [Fact]
     public async Task RetryAll_requeues_the_others_when_one_is_superseded()
     {
-        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1, fileDatabase: true);
         await host.Produce(new ExceptionConsumerMessage { Name = "keyed" }, deduplicationKey: "order-42");
         await host.Produce(new ExceptionConsumerMessage { Name = "a" });
         await host.Produce(new ExceptionConsumerMessage { Name = "b" });
@@ -230,7 +230,7 @@ public class RetryAndPoisonedMessageTests
     [Fact]
     public async Task RetryAll_keeps_the_newest_of_several_poisoned_messages_with_the_same_key()
     {
-        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1);
+        await using var host = await SqliteTestHost.Create(s => s.MaxAttempts = 1, fileDatabase: true);
         await host.Produce(new ExceptionConsumerMessage { Name = "old" }, deduplicationKey: "order-42");
         await Poison(host);
         host.Time.Advance(TimeSpan.FromMinutes(1));
@@ -248,17 +248,15 @@ public class RetryAndPoisonedMessageTests
     public async Task RetryAll_works_through_more_than_one_batch()
     {
         var count = PoisonedMessageService<TestDbContext>.RetryBatchSize + 3;
-        await using var host = await SqliteTestHost.Create(s =>
-        {
-            s.MaxAttempts = 1;
-            s.BatchSize = 100;
-        });
-        for (var i = 0; i < count; i++)
-        {
-            await host.Produce(new ExceptionConsumerMessage { Name = $"boom{i}" });
-        }
-
-        await Poison(host);
+        await using var host = await SqliteTestHost.Create();
+        // This test exercises replay pagination. Seed the dead letters in one transaction.
+        await host.Change(db => db.PoisonedMessages.AddRange(Enumerable.Range(0, count).Select(i =>
+            new PoisonedMessage
+            {
+                Id = $"failed-{i}", DeduplicationKey = $"key-{i}", Attempts = 1, CreatedAt = host.Now,
+                AvailableAfter = host.Now, ConsumerType = nameof(ExceptionConsumer), RailId = 0,
+                PayloadType = nameof(ExceptionConsumerMessage), Payload = "{}", TraceId = null, SpanId = null
+            })));
         (await host.PoisonedMessages()).Count.ShouldBe(count);
 
         (await UseAsync(host, s => s.RetryAll(Ct))).ShouldBe(count);

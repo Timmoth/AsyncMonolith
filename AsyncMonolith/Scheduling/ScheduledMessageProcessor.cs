@@ -1,6 +1,7 @@
 ﻿using AsyncMonolith.Consumers;
 using System.Diagnostics;
 using AsyncMonolith.Producers;
+using AsyncMonolith.Database;
 using AsyncMonolith.Utilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -145,10 +146,10 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
         var messages = scope.ServiceProvider.GetRequiredService<T>().Set<ConsumerMessage>();
 
         var moved = 0;
-        foreach (var rail in _consumerRegistry.ConsumerRailIdDictionary.GroupBy(c => c.Value))
+        foreach (var rail in _consumerRegistry.Consumers.Values.GroupBy(c => c.RailId))
         {
             var railId = rail.Key;
-            var consumers = rail.Select(c => c.Key).ToList();
+            var consumers = rail.Select(c => c.Name).ToList();
             var count = await messages
                 .Where(m => consumers.Contains(m.ConsumerType) && m.RailId != railId)
                 .ExecuteUpdateAsync(s => s.SetProperty(m => m.RailId, railId), cancellationToken);
@@ -162,7 +163,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
         // Consumers this instance doesn't know, on rails it doesn't serve. Another instance (for example during a
         // rolling deploy) may still run them, so they are reported rather than changed.
         var served = _consumerRegistry.RailIds.ToList();
-        var known = _consumerRegistry.ConsumerTypeDictionary.Keys.ToList();
+        var known = _consumerRegistry.Consumers.Keys.ToList();
         var stranded = await messages
             .Where(m => !served.Contains(m.RailId) && !known.Contains(m.ConsumerType))
             .GroupBy(m => new { m.ConsumerType, m.RailId })
@@ -190,7 +191,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
         using var scope = _scopeFactory.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<T>();
         var producer = scope.ServiceProvider.GetRequiredService<ProducerService<T>>();
-        var currentTime = _timeProvider.GetUtcNow().ToUnixTimeSeconds();
+        var currentTime = await WorkerClock.Now(dbContext, _timeProvider, _options.Value.UseDatabaseClock, cancellationToken);
         var processedScheduledMessageCount = 0;
         await using var dbContextTransaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try
@@ -219,7 +220,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
                 Exception? invalid = null;
                 try
                 {
-                    next = message.GetNextOccurrence(_timeProvider);
+                    next = message.GetNextOccurrence(DateTimeOffset.FromUnixTimeSeconds(currentTime));
                 }
                 catch (Exception ex) when (ex is FormatException or InvalidOperationException or ArgumentException
                                                or TimeZoneNotFoundException or InvalidTimeZoneException)
@@ -245,7 +246,7 @@ internal sealed class ScheduledMessageProcessor<T> : BackgroundService where T :
 
                 try
                 {
-                    producer.ProduceScheduled(message);
+                    producer.ProduceScheduled(message, currentTime);
                     processedScheduledMessageCount++;
                     _metrics.SchedulesFired.Add(1, new KeyValuePair<string, object?>("payload_type", message.PayloadType));
                 }

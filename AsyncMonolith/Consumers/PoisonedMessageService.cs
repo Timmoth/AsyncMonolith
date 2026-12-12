@@ -221,7 +221,7 @@ internal sealed class PoisonedMessageService<T> : IPoisonedMessageService where 
             Attempts = 0,
             ConsumerType = poisoned.ConsumerType,
             // The consumer may have moved rail since the message was produced.
-            RailId = _consumerRegistry.ConsumerTypeDictionary.ContainsKey(poisoned.ConsumerType)
+            RailId = _consumerRegistry.Consumers.ContainsKey(poisoned.ConsumerType)
                 ? _consumerRegistry.ResolveConsumerRailId(poisoned.ConsumerType)
                 : poisoned.RailId,
             PayloadType = poisoned.PayloadType,
