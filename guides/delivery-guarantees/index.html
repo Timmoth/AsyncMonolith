@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="author" content="Timmoth" /><link rel="canonical" href="https://timmoth.github.io/AsyncMonolith/guides/delivery-guarantees/" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Delivery guarantees - AsyncMonolith Docs</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Delivery guarantees";
+        var mkdocs_page_input_path = "guides/delivery-guarantees.md";
+        var mkdocs_page_url = "/AsyncMonolith/guides/delivery-guarantees/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/csharp.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../..">
+          <img src="../../assets/logo.png" class="logo" alt="Logo"/>
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Overview ✅</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../quickstart/">Quick start ▶️</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../internals/">Internals 🧠</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../releases/">Releases 📒</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../warnings/">Warnings ⚠️</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../support/">Support 🛟</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../demo/">Demo App ✨</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../contributing/">Contributing 🙏</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../tests/">Tests 🐞</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../benchmarks/">Benchmarks ⏱️</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Guides</span></p>
+              <ul class="current">
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Delivery guarantees</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#commit-application-data-and-messages-together">Commit application data and messages together</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#failure-and-recovery">Failure and recovery</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#ordering-and-clocks">Ordering and clocks</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#idempotent-side-effects">Idempotent side effects</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#verification">Verification</a>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../producing-messages/">Producing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../scheduling-messages/">Scheduling messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../consuming-messages/">Consuming messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../changing-messages/">Changing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../opentelemetry/">Opentelemetry</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../schema-without-migrations/">Schema without EF migrations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../migrating/">Migrating to or from MassTransit / Hangfire</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Posts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../posts/transactional-outbox/">What is the Transactional Outbox?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../posts/mediator/">What is the Mediator pattern?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../posts/idempotency/">What is Idempotency?</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">AsyncMonolith Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Guides</li>
+      <li class="breadcrumb-item active">Delivery guarantees</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Timmoth/AsyncMonolith/edit/main/docs/guides/delivery-guarantees.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="delivery-guarantees">Delivery guarantees</h1>
+<p>AsyncMonolith stores one pending row for each registered consumer of a produced payload. An invocation may run more than once. A message can also exhaust its attempt budget before a handler finishes. Use the transaction and idempotency boundaries below when deciding whether a business operation can safely be retried.</p>
+<h2 id="commit-application-data-and-messages-together">Commit application data and messages together</h2>
+<p>Resolve the producer and application DbContext from the same DI scope. The producer adds the fan-out rows to that context. A single relational SaveChanges commits them with your application's changes.</p>
+<div class="highlight"><pre><span></span><code><span class="n">db</span><span class="p">.</span><span class="n">Orders</span><span class="p">.</span><span class="n">Add</span><span class="p">(</span><span class="n">order</span><span class="p">);</span>
+<span class="k">await</span><span class="w"> </span><span class="n">producer</span><span class="p">.</span><span class="n">Produce</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">OrderPlaced</span><span class="p">(</span><span class="n">order</span><span class="p">.</span><span class="n">Id</span><span class="p">),</span><span class="w"> </span><span class="n">cancellationToken</span><span class="p">:</span><span class="w"> </span><span class="n">token</span><span class="p">);</span>
+<span class="k">await</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">SaveChangesAsync</span><span class="p">(</span><span class="n">token</span><span class="p">);</span>
+</code></pre></div>
+<p>Here OrderPlaced is an application payload implementing IConsumerPayload. With an explicit transaction, the work becomes durable at transaction commit. Changes in another context, HTTP calls and writes to another database are outside this boundary.</p>
+<h2 id="failure-and-recovery">Failure and recovery</h2>
+<table>
+<thead>
+<tr>
+<th>When the worker or application stops</th>
+<th>What remains durable</th>
+<th>What the application should expect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Before the producer transaction commits</td>
+<td>Neither the order nor its fan-out rows</td>
+<td>Retry the application command with its own idempotency key.</td>
+</tr>
+<tr>
+<td>After commit, before claim</td>
+<td>One pending row per target consumer</td>
+<td>Each eligible rail can claim its rows.</td>
+</tr>
+<tr>
+<td>After claim, before acknowledgement</td>
+<td>A row with its attempt counted and a lease deadline</td>
+<td>Another worker can take over at expiry. An earlier invocation may still be running.</td>
+</tr>
+<tr>
+<td>After a side effect, before acknowledgement</td>
+<td>The effect and the leased row</td>
+<td>Expect the same message ID again. Protect the effect against duplicates.</td>
+</tr>
+<tr>
+<td>Handler fails and attempts remain</td>
+<td>A pending row with a retry time</td>
+<td>Expect another attempt after backoff.</td>
+</tr>
+<tr>
+<td>Graceful shutdown cancels an attempt or skips queued work</td>
+<td>A released row with the claim's attempt undone when release succeeds</td>
+<td>Another worker can claim it immediately. An unfinished release recovers by lease expiry.</td>
+</tr>
+<tr>
+<td>Last attempt fails, or its worker disappears</td>
+<td>A poison row after failure handling or recovery of the expired final claim</td>
+<td>Inspect the failure. Exhausted claims are moved without another invocation.</td>
+</tr>
+<tr>
+<td>Operator replays a poison row</td>
+<td>A pending row with reset attempts, unless a matching pending message supersedes it</td>
+<td>A previous attempt may already have performed its side effect. Keep receipts through the replay window.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="ordering-and-clocks">Ordering and clocks</h2>
+<p>Sequential mode serializes a consumer's group <strong>within one batch on one processor</strong>. Multiple instances, separate rails and retries can overlap or reorder work. If business order matters, use an aggregate version and validate it transactionally. By default workers use their own clocks. Keep hosts synchronized or enable the <a href="../../warnings/#shared-worker-clock">shared worker clock</a>. Clock synchronization alone cannot prevent redelivery after a crash.</p>
+<h2 id="idempotent-side-effects">Idempotent side effects</h2>
+<p>Producer deduplication checks pending deliveries for the key and consumer. Once the pending row is gone, the same key can be produced again. ConsumeContext.MessageId identifies one consumer delivery across attempts. ConsumeContext.DeduplicationKey is shared by recipients of one publication. For two independently produced messages representing the same business action, use a stable domain key such as an order and payment operation ID.</p>
+<p>For a local business effect, give your application's receipt table a unique key. The following SQLite transaction uses the delivery ID as its primary key and applies the local change only when inserting the receipt succeeds.</p>
+<div class="highlight"><pre><span></span><code><span class="k">await</span><span class="w"> </span><span class="k">using</span><span class="w"> </span><span class="nn">var</span><span class="w"> </span><span class="n">tx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">Database</span><span class="p">.</span><span class="n">BeginTransactionAsync</span><span class="p">(</span><span class="n">token</span><span class="p">);</span>
+<span class="kt">var</span><span class="w"> </span><span class="n">inserted</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">Database</span><span class="p">.</span><span class="n">ExecuteSqlInterpolatedAsync</span><span class="p">(</span>
+<span class="w">    </span><span class="s">$"INSERT INTO receipts (message_id) VALUES ({context.MessageId}) ON CONFLICT(message_id) DO NOTHING"</span><span class="p">,</span><span class="w"> </span><span class="n">token</span><span class="p">);</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">inserted</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="p">)</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="n">order</span><span class="p">.</span><span class="n">MarkPaid</span><span class="p">();</span>
+<span class="w">    </span><span class="k">await</span><span class="w"> </span><span class="n">db</span><span class="p">.</span><span class="n">SaveChangesAsync</span><span class="p">(</span><span class="n">token</span><span class="p">);</span>
+<span class="p">}</span>
+<span class="k">await</span><span class="w"> </span><span class="n">tx</span><span class="p">.</span><span class="n">CommitAsync</span><span class="p">(</span><span class="n">token</span><span class="p">);</span>
+</code></pre></div>
+<p>Load the tracked order in this unit of work. Other database engines need their equivalent atomic insert. Retain receipts for as long as redelivery or operator replay is possible. For remote payments, pass the same business operation key on every call and verify the remote service's retention and duplicate-response semantics. A local receipt alone cannot atomically commit a remote charge.</p>
+<h2 id="verification">Verification</h2>
+<p>The <a href="../../tests/">test guide</a> explains how to run the SQLite and provider suites. ProducerBehaviourTests covers transaction rollback. ConsumerProcessingTests, MultipleInstanceTests, RobustnessTests and LifecycleRecoveryTests exercise lease expiry, stale ownership, shutdown and recovery.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../../benchmarks/" class="btn btn-neutral float-left" title="Benchmarks ⏱️"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../producing-messages/" class="btn btn-neutral float-right" title="Producing messages">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Timmoth/AsyncMonolith/" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../../benchmarks/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../producing-messages/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

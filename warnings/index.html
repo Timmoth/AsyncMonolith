@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="author" content="Timmoth" /><link rel="canonical" href="https://timmoth.github.io/AsyncMonolith/warnings/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Warnings ⚠️ - AsyncMonolith Docs</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Warnings \u26a0\ufe0f";
+        var mkdocs_page_input_path = "warnings.md";
+        var mkdocs_page_url = "/AsyncMonolith/warnings/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/csharp.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="..">
+          <img src="../assets/logo.png" class="logo" alt="Logo"/>
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview ✅</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../quickstart/">Quick start ▶️</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../internals/">Internals 🧠</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../releases/">Releases 📒</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Warnings ⚠️</a>
+    <ul class="current">
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../support/">Support 🛟</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../demo/">Demo App ✨</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing 🙏</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../tests/">Tests 🐞</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../benchmarks/">Benchmarks ⏱️</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Guides</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/delivery-guarantees/">Delivery guarantees</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/producing-messages/">Producing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/scheduling-messages/">Scheduling messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/consuming-messages/">Consuming messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/changing-messages/">Changing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/opentelemetry/">Opentelemetry</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/schema-without-migrations/">Schema without EF migrations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/migrating/">Migrating to or from MassTransit / Hangfire</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Posts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../posts/transactional-outbox/">What is the Transactional Outbox?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../posts/mediator/">What is the Mediator pattern?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../posts/idempotency/">What is Idempotency?</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">AsyncMonolith Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Warnings ⚠️</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Timmoth/AsyncMonolith/edit/main/docs/warnings.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <ul>
+<li><strong>Row locking depends on your database.</strong> With PostgreSQL (Npgsql), SQL Server, MySQL or MariaDB (MySql.EntityFrameworkCore; Pomelo is recognised but has no EF Core 10 release yet, so it is untested), and Oracle (Oracle.EntityFrameworkCore), processors lock rows and skip each other's batches. With any other EF Core provider, such as SQLite, several app instances read the same candidate messages and compete for them. Claims are conditional, so a message is still processed by only one instance, but instances waste work. That is fine for a single instance.</li>
+<li><strong>Consumers run at least once.</strong> A message can run again if the app stops mid-message, or if a consumer ignores its cancellation token and is abandoned. Make consumers idempotent: <code>ConsumeContext.MessageId</code> and <code>ConsumeContext.DeduplicationKey</code> help.</li>
+<li><strong>Honour the <code>CancellationToken</code>.</strong> It is cancelled at the consumer's timeout and when the app stops. A consumer still running 2 seconds after its timeout is abandoned: its rail moves on, but its DI scope stays alive and its message stays leased until it actually stops, and only then is the failure recorded and a retry scheduled. If it is still running when the lease runs out, another processor can claim the message. The <code>async_monolith.consumers.abandoned</code> metric shows how many are still running. A rail with <code>MaxAbandonedConsumersPerRail</code> of them still running (by default twice <code>BatchSize</code>) stops claiming messages until one finishes, and logs an error, so a hanging consumer can't pile up stuck runs.</li>
+<li><strong>Keep app instances' clocks in sync.</strong> Due times, leases and retry times are taken from each app instance's own clock (<code>TimeProvider</code>), not the database's. If one instance's clock runs more than about 30 seconds ahead of another's, it can treat messages the other has leased as due and run them a second time; a clock that runs behind starts delayed messages late. Use NTP (the default on most hosts and containers), and be careful with VMs or containers resumed from suspend. A lost lease is logged as a warning ("Lost the lease on message ...") and recorded with the <code>leaselost</code> outcome on <code>async_monolith.consume.duration</code>. Across producers, <code>created_at</code> order is only as accurate as their clocks.</li>
+<li><strong>Batches finish together.</strong> A processor waits for every consumer in its batch before taking the next, so a slow consumer delays the others on its rail. Put slow consumers on their own rail with <code>[ConsumerRailId]</code>, or raise their <code>[ConsumerTimeout]</code>.</li>
+<li><strong>Errors and payloads are stored.</strong> Payloads are stored as JSON, and a failed attempt's exception message is stored in <code>last_error</code> and added to its trace. Both are kept with poisoned messages until you delete them. If they can hold personal data or secrets, set <code>DescribeError</code> to redact errors, and <code>PoisonedMessageRetention</code> to expire poisoned messages.</li>
+<li><strong>No ordering guarantee.</strong> See <a href="../guides/consuming-messages/#ordering">Ordering</a>.</li>
+<li><strong>Test your expected throughput</strong> against your database before relying on it.</li>
+<li><strong>Oracle.</strong> On Oracle 23ai and later, processors lock exactly their batch, as on the other databases. Oracle 19c and 21c don't allow a row limit together with <code>FOR UPDATE</code>, so there a processor reads due messages in order and stops after <code>BatchSize</code> rows; the driver fetches ahead, so a claim can lock more of the backlog than its batch until it commits. Messages are still processed once, but on those versions several processors claim one after another rather than side by side. Payloads and errors are mapped to <code>NCLOB</code>, and indexed text columns (<code>id</code>, <code>insert_id</code>, <code>consumer_type</code>, <code>tag</code>) to <code>NVARCHAR2(450)</code>, so deduplication keys and tags must be at most 450 characters. AsyncMonolith quotes its identifiers, so create the tables with EF migrations or <code>Schemas/asyncmonolith_oracle.sql</code>, not with unquoted (upper case) names. Oracle stores an empty string as NULL, so don't use <code>""</code> as a schedule tag.</li>
+</ul>
+<h2 id="shared-worker-clock">Shared worker clock</h2>
+<p>Set <code>options.UseDatabaseClock = true</code> on every worker sharing a queue to compare due times, renew leases, schedule retries and evaluate recurring occurrences against database UTC. This adds a query per poll, renewal or retry on SQL Server, PostgreSQL, MySQL, MariaDB, Oracle and SQLite. Other providers reject this option. SQLite reads the local machine clock, so it only helps applications sharing that clock. Keep hosts synchronized for producer timestamps, initial schedules, retention and statistics. Deploy the setting consistently and drain existing leases before switching clocks if hosts disagree.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../releases/" class="btn btn-neutral float-left" title="Releases 📒"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../support/" class="btn btn-neutral float-right" title="Support 🛟">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Timmoth/AsyncMonolith/" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../releases/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../support/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

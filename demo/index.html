@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="author" content="Timmoth" /><link rel="canonical" href="https://timmoth.github.io/AsyncMonolith/demo/" />
+      <link rel="shortcut icon" href="../img/favicon.ico" />
+    <title>Demo App ✨ - AsyncMonolith Docs</title>
+    <link rel="stylesheet" href="../css/theme.css" />
+    <link rel="stylesheet" href="../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Demo App \u2728";
+        var mkdocs_page_input_path = "demo.md";
+        var mkdocs_page_url = "/AsyncMonolith/demo/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/csharp.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="..">
+          <img src="../assets/logo.png" class="logo" alt="Logo"/>
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="..">Overview ✅</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../quickstart/">Quick start ▶️</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../internals/">Internals 🧠</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../releases/">Releases 📒</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../warnings/">Warnings ⚠️</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../support/">Support 🛟</a>
+                </li>
+              </ul>
+              <ul class="current">
+                <li class="toctree-l1 current"><a class="reference internal current" href="#">Demo App ✨</a>
+    <ul class="current">
+    </ul>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../contributing/">Contributing 🙏</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../tests/">Tests 🐞</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../benchmarks/">Benchmarks ⏱️</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Guides</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/delivery-guarantees/">Delivery guarantees</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/producing-messages/">Producing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/scheduling-messages/">Scheduling messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/consuming-messages/">Consuming messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/changing-messages/">Changing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/opentelemetry/">Opentelemetry</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/schema-without-migrations/">Schema without EF migrations</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../guides/migrating/">Migrating to or from MassTransit / Hangfire</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Posts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../posts/transactional-outbox/">What is the Transactional Outbox?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../posts/mediator/">What is the Mediator pattern?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../posts/idempotency/">What is Idempotency?</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="..">AsyncMonolith Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href=".." class="icon icon-home" aria-label="Docs"></a></li>
+      <li class="breadcrumb-item active">Demo App ✨</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Timmoth/AsyncMonolith/edit/main/docs/demo.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <p>The demo app is in <a href="https://github.com/Timmoth/AsyncMonolith/tree/main/Example"><code>Example</code></a>. Run <code>Example.AppHost</code> (it uses .NET Aspire, so you need Docker for its PostgreSQL database). It has a small Blazor UI for browsing consumer, poisoned and scheduled messages. The UI shows payloads in full and has no authentication, so it is only mapped in the Development environment: add authentication before building anything like it into a real app. The database is created and updated with EF migrations at startup, and kept between runs.</p>
+<h2 id="orders-a-realistic-walk-through">Orders: a realistic walk-through</h2>
+<p><code>Example.Api/Orders</code> shows how the outbox pattern is used in practice: an online shop where placing an order, paying for it, emails and shipping are all coordinated through messages.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Message</th>
+<th>Consumers</th>
+<th>Shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/orders</code> saves the order</td>
+<td><code>OrderPlaced</code></td>
+<td><code>SendOrderConfirmation</code></td>
+<td>The order and its messages are saved in one transaction, so there's never an order without an email, or an email for an order that wasn't saved</td>
+</tr>
+<tr>
+<td>…and at the same time</td>
+<td><code>PaymentDeadlineReached</code>, delayed by <code>Orders:PaymentWindow</code> (15 minutes)</td>
+<td><code>CancelUnpaidOrder</code></td>
+<td>Delayed messages. The consumer checks the order's current state, so it does nothing if the order was paid in time</td>
+</tr>
+<tr>
+<td><code>POST /api/orders/{id}/pay</code> marks it paid</td>
+<td><code>OrderPaid</code>, with a deduplication key</td>
+<td><code>RequestShipment</code>, <code>SendReceipt</code></td>
+<td>One payload, two independent consumers. A repeated payment webhook is harmless</td>
+</tr>
+<tr>
+<td>Every day at 18:00 UTC</td>
+<td><code>DailySalesSummaryDue</code></td>
+<td><code>SendDailySalesSummary</code></td>
+<td><code>EnsureSchedule</code> at startup: one schedule however many instances start</td>
+</tr>
+</tbody>
+</table>
+<p>The consumers also show:</p>
+<ul>
+<li><strong>Idempotency.</strong> Delivery is at least once. <code>SendOrderConfirmation</code> and <code>SendReceipt</code> record each email in <code>sent_emails</code> under a key, and <code>RequestShipment</code> stores the warehouse's shipment reference, so a retried message doesn't repeat the work.</li>
+<li><strong>Payloads carry ids, not data.</strong> Consumers load the order when they run, so they act on its current state.</li>
+<li><strong>Slow external calls.</strong> <code>RequestShipment</code> has a 30-second <code>[ConsumerTimeout]</code>, passes its <code>CancellationToken</code> on, allows 3 <code>[ConsumerAttempts]</code>, and runs on its own <code>[ConsumerRailId(1)]</code> so it doesn't hold up the emails.</li>
+</ul>
+<p>Try it (replace the port with the one the API is listening on):</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Place an order: an order confirmation email is logged straight away</span>
+curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:5000/api/orders<span class="w"> </span>-H<span class="w"> </span><span class="s1">'content-type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"customerEmail":"ada@example.com","lines":[{"sku":"MUG","quantity":2,"unitPrice":7.5}]}'</span>
+
+<span class="c1"># Pay for it: a receipt is logged and the order gets a shipment reference</span>
+curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:5000/api/orders/<span class="o">{</span>id<span class="o">}</span>/pay
+curl<span class="w"> </span>http://localhost:5000/api/orders/<span class="o">{</span>id<span class="o">}</span>
+</code></pre></div>
+<p>Leave an order unpaid and it's cancelled when the payment window closes. Set <code>Orders__PaymentWindow=00:00:30</code> to see that sooner.</p>
+<h2 id="counter-and-load-test">Counter and load test</h2>
+<ul>
+<li><code>GET /api/values</code> produces a message that's persisted by a consumer, and a schedule adds a value every second.</li>
+<li>Hit <code>/api/spam?count=1000</code> to see how quickly AsyncMonolith gets through trivial messages on your system. With 10-message batches and a single processor, they usually take under 10 ms each.</li>
+</ul>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../support/" class="btn btn-neutral float-left" title="Support 🛟"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../contributing/" class="btn btn-neutral float-right" title="Contributing 🙏">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Timmoth/AsyncMonolith/" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../support/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../contributing/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "..";</script>
+    <script src="../js/theme_extra.js"></script>
+    <script src="../js/theme.js"></script>
+      <script src="../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>

@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="author" content="Timmoth" /><link rel="canonical" href="https://timmoth.github.io/AsyncMonolith/guides/migrating/" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Migrating to or from MassTransit / Hangfire - AsyncMonolith Docs</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Migrating to or from MassTransit / Hangfire";
+        var mkdocs_page_input_path = "guides/migrating.md";
+        var mkdocs_page_url = "/AsyncMonolith/guides/migrating/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/csharp.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../..">
+          <img src="../../assets/logo.png" class="logo" alt="Logo"/>
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Overview ✅</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../quickstart/">Quick start ▶️</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../internals/">Internals 🧠</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../releases/">Releases 📒</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../warnings/">Warnings ⚠️</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../support/">Support 🛟</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../demo/">Demo App ✨</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../contributing/">Contributing 🙏</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../tests/">Tests 🐞</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../benchmarks/">Benchmarks ⏱️</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Guides</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../delivery-guarantees/">Delivery guarantees</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../producing-messages/">Producing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../scheduling-messages/">Scheduling messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../consuming-messages/">Consuming messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../changing-messages/">Changing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../opentelemetry/">Opentelemetry</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../schema-without-migrations/">Schema without EF migrations</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Migrating to or from MassTransit / Hangfire</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#which-one-fits">Which one fits</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#concepts">Concepts</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#from-masstransit">From MassTransit</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#from-hangfire">From Hangfire</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#moving-off-asyncmonolith">Moving off AsyncMonolith</a>
+    </li>
+    </ul>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Posts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../posts/transactional-outbox/">What is the Transactional Outbox?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../posts/mediator/">What is the Mediator pattern?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../posts/idempotency/">What is Idempotency?</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">AsyncMonolith Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Guides</li>
+      <li class="breadcrumb-item active">Migrating to or from MassTransit / Hangfire</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Timmoth/AsyncMonolith/edit/main/docs/guides/migrating.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="migrating-to-and-from-masstransit-or-hangfire">Migrating to and from MassTransit or Hangfire</h1>
+<p>AsyncMonolith deliberately does less than a message broker or a job scheduler. That keeps it small, and it also keeps the code you write against it plain: consumers are classes with one method, and producing is a call on a service. So moving an app onto AsyncMonolith, or off it once you need a broker, is mostly mechanical.</p>
+<p>This guide maps the concepts and shows the same code each way. It covers the common cases, not every feature of MassTransit or Hangfire.</p>
+<h2 id="which-one-fits">Which one fits</h2>
+<table>
+<thead>
+<tr>
+<th>You need</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Messages written in the same transaction as your data (an outbox), inside one deployable app with one database</td>
+<td>AsyncMonolith</td>
+</tr>
+<tr>
+<td>Messages between separately deployed services, or fan-out to subscribers you don't own</td>
+<td>MassTransit (with RabbitMQ, Azure Service Bus, Amazon SQS and so on)</td>
+</tr>
+<tr>
+<td>Sagas, request/response, routing slips, or very high throughput</td>
+<td>MassTransit</td>
+</tr>
+<tr>
+<td>Fire-and-forget or recurring background jobs with a dashboard, where an outbox isn't needed</td>
+<td>Hangfire</td>
+</tr>
+<tr>
+<td>Recurring jobs that must be created atomically with your data, or retried as messages</td>
+<td>AsyncMonolith</td>
+</tr>
+</tbody>
+</table>
+<p>If you outgrow AsyncMonolith, the usual reason is that consumers need to run in another service. You can move consumer by consumer: keep AsyncMonolith for in-process work and add a broker for the messages that cross service boundaries.</p>
+<h2 id="concepts">Concepts</h2>
+<table>
+<thead>
+<tr>
+<th>AsyncMonolith</th>
+<th>MassTransit</th>
+<th>Hangfire</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IConsumerPayload</code> class</td>
+<td>Message contract (record or class)</td>
+<td>The arguments of the job method</td>
+</tr>
+<tr>
+<td><code>IConsumer&lt;TPayload&gt;</code></td>
+<td><code>IConsumer&lt;TMessage&gt;</code></td>
+<td>A class with a method you enqueue</td>
+</tr>
+<tr>
+<td><code>IProducerService.Produce</code></td>
+<td><code>IPublishEndpoint.Publish</code> with the EF Core transactional outbox</td>
+<td><code>IBackgroundJobClient.Enqueue</code></td>
+</tr>
+<tr>
+<td><code>Produce(payload, delay)</code> or <code>Produce(payload, availableAt)</code></td>
+<td>Delayed or scheduled publish (<code>SchedulePublish</code>, delayed redelivery)</td>
+<td><code>IBackgroundJobClient.Schedule</code></td>
+</tr>
+<tr>
+<td><code>IScheduleService.EnsureSchedule</code> (cron, by tag)</td>
+<td>Quartz/Hangfire scheduler integration, recurring schedules</td>
+<td><code>RecurringJob.AddOrUpdate</code></td>
+</tr>
+<tr>
+<td><code>MaxAttempts</code>, <code>[ConsumerAttempts]</code>, exponential <code>AttemptDelay</code></td>
+<td><code>UseMessageRetry</code> / <code>UseDelayedRedelivery</code></td>
+<td><code>[AutomaticRetry(Attempts = n)]</code></td>
+</tr>
+<tr>
+<td><code>poisoned_messages</code> and <code>IPoisonedMessageService</code></td>
+<td>The <code>_error</code> queue</td>
+<td>Failed jobs in the dashboard</td>
+</tr>
+<tr>
+<td><code>[ConsumerExecutionMode(Sequential)]</code></td>
+<td><code>ConcurrentMessageLimit = 1</code> on a consumer definition</td>
+<td>A dedicated queue with one worker</td>
+</tr>
+<tr>
+<td><code>[ConsumerRailId]</code> (a separate processor)</td>
+<td>A separate receive endpoint</td>
+<td>A separate queue</td>
+</tr>
+<tr>
+<td>Deduplication key</td>
+<td>Message id with the inbox (consumer idempotency)</td>
+<td>None built in</td>
+</tr>
+<tr>
+<td><code>ConsumeContext</code> (<code>MessageId</code>, <code>Attempt</code>, <code>TraceId</code> and so on)</td>
+<td><code>ConsumeContext&lt;T&gt;</code></td>
+<td><code>PerformContext</code> (with Hangfire.Console)</td>
+</tr>
+</tbody>
+</table>
+<p>Some differences to keep in mind:</p>
+<ul>
+<li><strong>Delivery.</strong> All three deliver at least once. Make consumers idempotent whichever you use.</li>
+<li><strong>Transactions.</strong> AsyncMonolith writes messages through your <code>DbContext</code>, so they commit or roll back with your data. MassTransit gets the same guarantee only with its EF Core outbox. Hangfire stores jobs through its own storage connection, so a job can be enqueued even if your transaction rolls back, unless you enqueue after committing.</li>
+<li><strong>Fan-out.</strong> AsyncMonolith writes one row per consumer when you produce, so every consumer of a payload gets its own copy and retries independently. MassTransit does the same through the broker. Hangfire has no fan-out: one enqueue is one job.</li>
+</ul>
+<h2 id="from-masstransit">From MassTransit</h2>
+<p>A consumer:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// MassTransit</span>
+<span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nf">SendWelcomeEmail</span><span class="p">(</span><span class="n">IEmailSender</span><span class="w"> </span><span class="n">email</span><span class="p">)</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IConsumer</span><span class="o">&lt;</span><span class="n">UserRegistered</span><span class="o">&gt;</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="n">Task</span><span class="w"> </span><span class="nf">Consume</span><span class="p">(</span><span class="n">ConsumeContext</span><span class="o">&lt;</span><span class="n">UserRegistered</span><span class="o">&gt;</span><span class="w"> </span><span class="n">context</span><span class="p">)</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">        </span><span class="k">await</span><span class="w"> </span><span class="n">email</span><span class="p">.</span><span class="n">SendWelcome</span><span class="p">(</span><span class="n">context</span><span class="p">.</span><span class="n">Message</span><span class="p">.</span><span class="n">UserId</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="p">.</span><span class="n">CancellationToken</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="c1">// AsyncMonolith</span>
+<span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nf">SendWelcomeEmail</span><span class="p">(</span><span class="n">IEmailSender</span><span class="w"> </span><span class="n">email</span><span class="p">)</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IConsumer</span><span class="o">&lt;</span><span class="n">UserRegistered</span><span class="o">&gt;</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="k">async</span><span class="w"> </span><span class="n">Task</span><span class="w"> </span><span class="nf">Consume</span><span class="p">(</span><span class="n">UserRegistered</span><span class="w"> </span><span class="n">payload</span><span class="p">,</span><span class="w"> </span><span class="n">ConsumeContext</span><span class="w"> </span><span class="n">context</span><span class="p">,</span><span class="w"> </span><span class="n">CancellationToken</span><span class="w"> </span><span class="n">cancellationToken</span><span class="p">)</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">        </span><span class="k">await</span><span class="w"> </span><span class="n">email</span><span class="p">.</span><span class="n">SendWelcome</span><span class="p">(</span><span class="n">payload</span><span class="p">.</span><span class="n">UserId</span><span class="p">,</span><span class="w"> </span><span class="n">cancellationToken</span><span class="p">);</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The contract becomes a class that implements <code>IConsumerPayload</code>. It's serialized with System.Text.Json, so make sure it round-trips (public setters, or a constructor System.Text.Json can use):</p>
+<div class="highlight"><pre><span></span><code><span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">UserRegistered</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IConsumerPayload</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">required</span><span class="w"> </span><span class="n">Guid</span><span class="w"> </span><span class="n">UserId</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">init</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Publishing, with the EF Core outbox, becomes producing:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// MassTransit</span>
+<span class="k">await</span><span class="w"> </span><span class="n">publishEndpoint</span><span class="p">.</span><span class="n">Publish</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">UserRegistered</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">UserId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">Id</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">cancellationToken</span><span class="p">);</span>
+<span class="k">await</span><span class="w"> </span><span class="n">dbContext</span><span class="p">.</span><span class="n">SaveChangesAsync</span><span class="p">(</span><span class="n">cancellationToken</span><span class="p">);</span>
+
+<span class="c1">// AsyncMonolith</span>
+<span class="k">await</span><span class="w"> </span><span class="n">producer</span><span class="p">.</span><span class="n">Produce</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">UserRegistered</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">UserId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">user</span><span class="p">.</span><span class="n">Id</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">cancellationToken</span><span class="p">:</span><span class="w"> </span><span class="n">cancellationToken</span><span class="p">);</span>
+<span class="k">await</span><span class="w"> </span><span class="n">dbContext</span><span class="p">.</span><span class="n">SaveChangesAsync</span><span class="p">(</span><span class="n">cancellationToken</span><span class="p">);</span>
+</code></pre></div>
+<p>Registration:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// MassTransit</span>
+<span class="n">services</span><span class="p">.</span><span class="n">AddMassTransit</span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">=&gt;</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="n">x</span><span class="p">.</span><span class="n">AddConsumers</span><span class="p">(</span><span class="k">typeof</span><span class="p">(</span><span class="n">Program</span><span class="p">).</span><span class="n">Assembly</span><span class="p">);</span>
+<span class="w">    </span><span class="n">x</span><span class="p">.</span><span class="n">AddEntityFrameworkOutbox</span><span class="o">&lt;</span><span class="n">ApplicationDbContext</span><span class="o">&gt;</span><span class="p">(</span><span class="n">o</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">o</span><span class="p">.</span><span class="n">UsePostgres</span><span class="p">();</span><span class="w"> </span><span class="n">o</span><span class="p">.</span><span class="n">UseBusOutbox</span><span class="p">();</span><span class="w"> </span><span class="p">});</span>
+<span class="w">    </span><span class="n">x</span><span class="p">.</span><span class="n">UsingRabbitMq</span><span class="p">((</span><span class="n">context</span><span class="p">,</span><span class="w"> </span><span class="n">cfg</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">        </span><span class="n">cfg</span><span class="p">.</span><span class="n">UseMessageRetry</span><span class="p">(</span><span class="n">r</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">Exponential</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="n">TimeSpan</span><span class="p">.</span><span class="n">FromSeconds</span><span class="p">(</span><span class="mi">10</span><span class="p">),</span><span class="w"> </span><span class="n">TimeSpan</span><span class="p">.</span><span class="n">FromMinutes</span><span class="p">(</span><span class="mi">5</span><span class="p">),</span><span class="w"> </span><span class="n">TimeSpan</span><span class="p">.</span><span class="n">FromSeconds</span><span class="p">(</span><span class="mi">10</span><span class="p">)));</span>
+<span class="w">        </span><span class="n">cfg</span><span class="p">.</span><span class="n">ConfigureEndpoints</span><span class="p">(</span><span class="n">context</span><span class="p">);</span>
+<span class="w">    </span><span class="p">});</span>
+<span class="p">});</span>
+
+<span class="c1">// AsyncMonolith</span>
+<span class="n">services</span><span class="p">.</span><span class="n">AddAsyncMonolith</span><span class="o">&lt;</span><span class="n">ApplicationDbContext</span><span class="o">&gt;</span><span class="p">(</span><span class="n">options</span><span class="w"> </span><span class="o">=&gt;</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="n">options</span><span class="p">.</span><span class="n">RegisterTypesFromAssemblyContaining</span><span class="o">&lt;</span><span class="n">Program</span><span class="o">&gt;</span><span class="p">();</span>
+<span class="w">    </span><span class="n">options</span><span class="p">.</span><span class="n">MaxAttempts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span>
+<span class="w">    </span><span class="n">options</span><span class="p">.</span><span class="n">AttemptDelay</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TimeSpan</span><span class="p">.</span><span class="n">FromSeconds</span><span class="p">(</span><span class="mi">10</span><span class="p">);</span>
+<span class="w">    </span><span class="n">options</span><span class="p">.</span><span class="n">MaxAttemptDelay</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TimeSpan</span><span class="p">.</span><span class="n">FromMinutes</span><span class="p">(</span><span class="mi">5</span><span class="p">);</span>
+<span class="p">});</span>
+</code></pre></div>
+<p>Then map AsyncMonolith's tables with <code>modelBuilder.ConfigureAsyncMonolith()</code> and add a migration (see the <a href="../../quickstart/">quick start</a>).</p>
+<p>To move without losing messages, deploy the AsyncMonolith consumers alongside the MassTransit ones, switch producers to <code>IProducerService</code>, and remove the MassTransit consumers once their queues and outbox are empty.</p>
+<p>Things that don't carry over: request/response (<code>IRequestClient</code>), sagas and state machines, routing slips, and publishing to other services. Keep MassTransit for those, or model a saga as consumers that produce the next message and keep their state in your own tables.</p>
+<h2 id="from-hangfire">From Hangfire</h2>
+<p>A fire-and-forget job becomes a payload and a consumer:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// Hangfire</span>
+<span class="n">backgroundJobs</span><span class="p">.</span><span class="n">Enqueue</span><span class="o">&lt;</span><span class="n">IReportService</span><span class="o">&gt;</span><span class="p">(</span><span class="n">s</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">Generate</span><span class="p">(</span><span class="n">reportId</span><span class="p">,</span><span class="w"> </span><span class="n">CancellationToken</span><span class="p">.</span><span class="n">None</span><span class="p">));</span>
+
+<span class="c1">// AsyncMonolith</span>
+<span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">GenerateReport</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IConsumerPayload</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">required</span><span class="w"> </span><span class="n">Guid</span><span class="w"> </span><span class="n">ReportId</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">get</span><span class="p">;</span><span class="w"> </span><span class="k">init</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nf">GenerateReportConsumer</span><span class="p">(</span><span class="n">IReportService</span><span class="w"> </span><span class="n">reports</span><span class="p">)</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IConsumer</span><span class="o">&lt;</span><span class="n">GenerateReport</span><span class="o">&gt;</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">Task</span><span class="w"> </span><span class="nf">Consume</span><span class="p">(</span><span class="n">GenerateReport</span><span class="w"> </span><span class="n">payload</span><span class="p">,</span><span class="w"> </span><span class="n">ConsumeContext</span><span class="w"> </span><span class="n">context</span><span class="p">,</span><span class="w"> </span><span class="n">CancellationToken</span><span class="w"> </span><span class="n">cancellationToken</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span>
+<span class="w">        </span><span class="n">reports</span><span class="p">.</span><span class="n">Generate</span><span class="p">(</span><span class="n">payload</span><span class="p">.</span><span class="n">ReportId</span><span class="p">,</span><span class="w"> </span><span class="n">cancellationToken</span><span class="p">);</span>
+<span class="p">}</span>
+
+<span class="k">await</span><span class="w"> </span><span class="n">producer</span><span class="p">.</span><span class="n">Produce</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">GenerateReport</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">ReportId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">reportId</span><span class="w"> </span><span class="p">});</span>
+<span class="k">await</span><span class="w"> </span><span class="n">dbContext</span><span class="p">.</span><span class="n">SaveChangesAsync</span><span class="p">();</span>
+</code></pre></div>
+<p>A delayed job:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// Hangfire</span>
+<span class="n">backgroundJobs</span><span class="p">.</span><span class="n">Schedule</span><span class="o">&lt;</span><span class="n">IReminderService</span><span class="o">&gt;</span><span class="p">(</span><span class="n">s</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">Send</span><span class="p">(</span><span class="n">userId</span><span class="p">),</span><span class="w"> </span><span class="n">TimeSpan</span><span class="p">.</span><span class="n">FromHours</span><span class="p">(</span><span class="mi">1</span><span class="p">));</span>
+
+<span class="c1">// AsyncMonolith</span>
+<span class="k">await</span><span class="w"> </span><span class="n">producer</span><span class="p">.</span><span class="n">Produce</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">SendReminder</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">UserId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">userId</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="n">delay</span><span class="p">:</span><span class="w"> </span><span class="n">TimeSpan</span><span class="p">.</span><span class="n">FromHours</span><span class="p">(</span><span class="mi">1</span><span class="p">));</span>
+<span class="k">await</span><span class="w"> </span><span class="n">dbContext</span><span class="p">.</span><span class="n">SaveChangesAsync</span><span class="p">();</span>
+</code></pre></div>
+<p>A recurring job, registered at startup:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// Hangfire</span>
+<span class="n">RecurringJob</span><span class="p">.</span><span class="n">AddOrUpdate</span><span class="o">&lt;</span><span class="n">ICleanupService</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"cleanup-sessions"</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">s</span><span class="p">.</span><span class="n">Run</span><span class="p">(),</span><span class="w"> </span><span class="s">"0 3 * * *"</span><span class="p">,</span>
+<span class="w">    </span><span class="k">new</span><span class="w"> </span><span class="n">RecurringJobOptions</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">TimeZone</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TimeZoneInfo</span><span class="p">.</span><span class="n">FindSystemTimeZoneById</span><span class="p">(</span><span class="s">"Europe/London"</span><span class="p">)</span><span class="w"> </span><span class="p">});</span>
+
+<span class="c1">// AsyncMonolith</span>
+<span class="k">await</span><span class="w"> </span><span class="n">scheduleService</span><span class="p">.</span><span class="n">EnsureSchedule</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">CleanupExpiredSessions</span><span class="p">(),</span><span class="w"> </span><span class="s">"0 3 * * *"</span><span class="p">,</span><span class="w"> </span><span class="s">"Europe/London"</span><span class="p">,</span>
+<span class="w">    </span><span class="n">tag</span><span class="p">:</span><span class="w"> </span><span class="s">"cleanup-sessions"</span><span class="p">);</span>
+<span class="k">await</span><span class="w"> </span><span class="n">dbContext</span><span class="p">.</span><span class="n">SaveChangesAsync</span><span class="p">();</span>
+</code></pre></div>
+<p>Retries:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// Hangfire</span>
+<span class="na">[AutomaticRetry(Attempts = 3)]</span>
+<span class="k">public</span><span class="w"> </span><span class="n">Task</span><span class="w"> </span><span class="nf">Run</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+
+<span class="c1">// AsyncMonolith</span>
+<span class="na">[ConsumerAttempts(3)]</span>
+<span class="k">public</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">CleanupExpiredSessionsConsumer</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">IConsumer</span><span class="o">&lt;</span><span class="n">CleanupExpiredSessions</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>Things that work differently:</p>
+<ul>
+<li><strong>Arguments.</strong> Hangfire serializes the method call. AsyncMonolith serializes a payload class, so move the arguments into one.</li>
+<li><strong>Cancellation.</strong> Hangfire passes a <code>CancellationToken</code> only if your method asks for one (or <code>IJobCancellationToken</code>). AsyncMonolith always passes one, cancelled at the consumer's timeout (<code>[ConsumerTimeout]</code>, 10 seconds by default, at most an hour). Long jobs need a longer timeout, and should usually go on their own rail with <code>[ConsumerRailId]</code> so they don't hold up quicker consumers.</li>
+<li><strong>Continuations.</strong> Instead of <code>ContinueJobWith</code>, produce the next message at the end of the consumer.</li>
+<li><strong>Batches</strong> (Hangfire Pro) and the dashboard have no equivalent. Use <code>IQueueStatisticsService</code>, <code>IPoisonedMessageService</code> and the <a href="../opentelemetry/">metrics</a> to build what you need.</li>
+</ul>
+<h2 id="moving-off-asyncmonolith">Moving off AsyncMonolith</h2>
+<p>Going the other way is the same mapping in reverse:</p>
+<ol>
+<li>For each <code>IConsumer&lt;TPayload&gt;</code>, write a MassTransit consumer (or a Hangfire job method) that does the same work. Its body usually needs no changes beyond <code>payload</code> becoming <code>context.Message</code>.</li>
+<li>Replace <code>IProducerService.Produce</code> with <code>IPublishEndpoint.Publish</code> (use MassTransit's EF Core outbox if you relied on producing in the same transaction), or with <code>IBackgroundJobClient.Enqueue</code> once the transaction has committed.</li>
+<li>Replace <code>EnsureSchedule</code> with a recurring job or schedule.</li>
+<li>Stop producing to AsyncMonolith, then let its processors drain <code>consumer_messages</code>. <code>IQueueStatisticsService.Read()</code> shows when <code>Available</code> and <code>Waiting</code> reach zero. Deal with anything left in <code>poisoned_messages</code>.</li>
+<li>Remove <code>AddAsyncMonolith</code> and the <code>ConfigureAsyncMonolith</code> mapping, and drop the three tables in a migration.</li>
+</ol>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../schema-without-migrations/" class="btn btn-neutral float-left" title="Schema without EF migrations"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../../posts/transactional-outbox/" class="btn btn-neutral float-right" title="What is the Transactional Outbox?">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Timmoth/AsyncMonolith/" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../schema-without-migrations/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../../posts/transactional-outbox/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
