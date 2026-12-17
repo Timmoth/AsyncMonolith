@@ -1,10 +1,10 @@
-[For a more detailed example look at the Demo project](https://github.com/Timmoth/AsyncMonolith/tree/main/Demo)
+See the [example application](demo.md) for a complete setup.
 
 Use .NET 10 or .NET 11 and install AsyncMonolith alongside the EF Core 10 provider for your database.
 
 [![NuGet](https://img.shields.io/nuget/v/AsyncMonolith?label=AsyncMonolith)](https://www.nuget.org/packages/AsyncMonolith)
 
-```csharp
+```bash
     dotnet add package AsyncMonolith
 ```
 
@@ -100,18 +100,16 @@ Create messages and consumers
     public class ValueSubmittedConsumer : IConsumer<ValueSubmitted>
     {
         private readonly ApplicationDbContext _dbContext;
-        private readonly IProducerService _producerService;
 
-        public ValueSubmittedConsumer(ApplicationDbContext dbContext, IProducerService producerService)
+        public ValueSubmittedConsumer(ApplicationDbContext dbContext)
         {
             _dbContext = dbContext;
-            _producerService = producerService;
         }
 
-        public Task Consume(ValueSubmitted message, ConsumeContext context, CancellationToken cancellationToken)
+        public async Task Consume(ValueSubmitted message, ConsumeContext context, CancellationToken cancellationToken)
         {
-            ...
-	        await _dbContext.SaveChangesAsync(cancellationToken);
+            // Apply your changes to the application data here.
+            await _dbContext.SaveChangesAsync(cancellationToken);
         }
     }
 ```
@@ -134,9 +132,9 @@ Produce / schedule messages
     await _producerService.Produce(new ValueSubmitted()
     {
       Value = newValue
-    }, 10);
+    }, TimeSpan.FromSeconds(10));
 
-    // Produce a message to be processed in 10 seconds, but only once for a given userId
+    // Produce a message to be processed in 10 seconds, unless a message for this user is already pending
     await _producerService.Produce(new ValueSubmitted()
     {
       Value = newValue
@@ -146,7 +144,7 @@ Produce / schedule messages
     _scheduleService.Schedule(new ValueSubmitted
     {
       Value = newValue
-    }, "0 0 12 * * MON", "UTC", "id:{id}");
+    }, "0 12 * * MON", "UTC", $"id:{id}");
 
     // Save changes
     await _dbContext.SaveChangesAsync(cancellationToken);
