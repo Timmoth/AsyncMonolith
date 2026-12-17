@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="author" content="Timmoth" /><link rel="canonical" href="https://timmoth.github.io/AsyncMonolith/guides/schema-without-migrations/" />
+      <link rel="shortcut icon" href="../../img/favicon.ico" />
+    <title>Schema without EF migrations - AsyncMonolith Docs</title>
+    <link rel="stylesheet" href="../../css/theme.css" />
+    <link rel="stylesheet" href="../../css/theme_extra.css" />
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" />
+    
+      <script>
+        // Current page data
+        var mkdocs_page_name = "Schema without EF migrations";
+        var mkdocs_page_input_path = "guides/schema-without-migrations.md";
+        var mkdocs_page_url = "/AsyncMonolith/guides/schema-without-migrations/";
+      </script>
+    
+    <!--[if lt IE 9]>
+      <script src="../../js/html5shiv.min.js"></script>
+    <![endif]-->
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/languages/csharp.min.js"></script>
+      <script>hljs.highlightAll();</script> 
+</head>
+
+<body class="wy-body-for-nav" role="document">
+
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side stickynav">
+    <div class="wy-side-scroll">
+      <div class="wy-side-nav-search">
+          <a href="../..">
+          <img src="../../assets/logo.png" class="logo" alt="Logo"/>
+        </a><div role="search">
+  <form id ="rtd-search-form" class="wy-form" action="../../search.html" method="get">
+      <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" title="Type search term here" />
+  </form>
+</div>
+      </div>
+
+      <div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../..">Overview ✅</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../quickstart/">Quick start ▶️</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../internals/">Internals 🧠</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../releases/">Releases 📒</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../warnings/">Warnings ⚠️</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../support/">Support 🛟</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../demo/">Demo App ✨</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../contributing/">Contributing 🙏</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../tests/">Tests 🐞</a>
+                </li>
+              </ul>
+              <ul>
+                <li class="toctree-l1"><a class="reference internal" href="../../benchmarks/">Benchmarks ⏱️</a>
+                </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Guides</span></p>
+              <ul class="current">
+                  <li class="toctree-l1"><a class="reference internal" href="../delivery-guarantees/">Delivery guarantees</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../producing-messages/">Producing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../scheduling-messages/">Scheduling messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../consuming-messages/">Consuming messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../changing-messages/">Changing messages</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../opentelemetry/">Opentelemetry</a>
+                  </li>
+                  <li class="toctree-l1 current"><a class="reference internal current" href="#">Schema without EF migrations</a>
+    <ul class="current">
+    <li class="toctree-l2"><a class="reference internal" href="#creating-the-tables">Creating the tables</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#a-schema-or-table-prefix">A schema or table prefix</a>
+    </li>
+    <li class="toctree-l3"><a class="reference internal" href="#generating-the-script-from-your-model">Generating the script from your model</a>
+    </li>
+        </ul>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#checking-the-schema">Checking the schema</a>
+    </li>
+    <li class="toctree-l2"><a class="reference internal" href="#upgrading">Upgrading</a>
+        <ul>
+    <li class="toctree-l3"><a class="reference internal" href="#from-8x-or-10x-to-1100">From 8.x or 10.x to 11.0.0</a>
+    </li>
+        </ul>
+    </li>
+    </ul>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../migrating/">Migrating to or from MassTransit / Hangfire</a>
+                  </li>
+              </ul>
+              <p class="caption"><span class="caption-text">Posts</span></p>
+              <ul>
+                  <li class="toctree-l1"><a class="reference internal" href="../../posts/transactional-outbox/">What is the Transactional Outbox?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../posts/mediator/">What is the Mediator pattern?</a>
+                  </li>
+                  <li class="toctree-l1"><a class="reference internal" href="../../posts/idempotency/">What is Idempotency?</a>
+                  </li>
+              </ul>
+      </div>
+    </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap">
+      <nav class="wy-nav-top" role="navigation" aria-label="Mobile navigation menu">
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../..">AsyncMonolith Docs</a>
+        
+      </nav>
+      <div class="wy-nav-content">
+        <div class="rst-content"><div role="navigation" aria-label="breadcrumbs navigation">
+  <ul class="wy-breadcrumbs">
+    <li><a href="../.." class="icon icon-home" aria-label="Docs"></a></li>
+          <li class="breadcrumb-item">Guides</li>
+      <li class="breadcrumb-item active">Schema without EF migrations</li>
+    <li class="wy-breadcrumbs-aside">
+          <a href="https://github.com/Timmoth/AsyncMonolith/edit/main/docs/guides/schema-without-migrations.md" class="icon icon-github"> Edit on GitHub</a>
+    </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+            <div class="section" itemprop="articleBody">
+              
+                <h1 id="managing-the-schema-without-ef-migrations">Managing the schema without EF migrations</h1>
+<p>If your app is database-first, or another tool (Flyway, DbUp, SSDT, Liquibase, hand-written scripts) owns your schema, you can create AsyncMonolith's tables yourself instead of with <code>dotnet ef migrations</code>. You still call <code>modelBuilder.ConfigureAsyncMonolith()</code> in <code>OnModelCreating</code>: that maps the tables, it doesn't create them.</p>
+<h2 id="creating-the-tables">Creating the tables</h2>
+<p>The <a href="https://github.com/Timmoth/AsyncMonolith/tree/main/Schemas">Schemas</a> folder has a script per database. Each one creates the three tables and their indexes, in a transaction:</p>
+<table>
+<thead>
+<tr>
+<th>Database</th>
+<th>Script</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td><code>asyncmonolith_postgresql.sql</code></td>
+</tr>
+<tr>
+<td>SQL Server</td>
+<td><code>asyncmonolith_mssql.sql</code></td>
+</tr>
+<tr>
+<td>MySQL</td>
+<td><code>asyncmonolith_mysql.sql</code></td>
+</tr>
+<tr>
+<td>MariaDB</td>
+<td><code>asyncmonolith_mariadb.sql</code></td>
+</tr>
+</tbody>
+</table>
+<p>Add the script to your migration tool as one migration, as it is.</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>consumer_messages</code></td>
+<td>Messages waiting to be consumed, one row per consumer</td>
+</tr>
+<tr>
+<td><code>poisoned_messages</code></td>
+<td>Messages that failed every attempt</td>
+</tr>
+<tr>
+<td><code>scheduled_messages</code></td>
+<td>Schedules that produce messages on a cron expression</td>
+</tr>
+</tbody>
+</table>
+<p>The indexes matter: processors look for due messages by <code>(rail_id, available_after)</code> on every poll, and the unique index on <code>(insert_id, consumer_type)</code> is what makes deduplication keys work. Don't drop them.</p>
+<h3 id="a-schema-or-table-prefix">A schema or table prefix</h3>
+<p>If you map the tables with a schema or a prefix:</p>
+<div class="highlight"><pre><span></span><code><span class="n">modelBuilder</span><span class="p">.</span><span class="n">ConfigureAsyncMonolith</span><span class="p">(</span><span class="n">o</span><span class="w"> </span><span class="o">=&gt;</span>
+<span class="p">{</span>
+<span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">Schema</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"jobs"</span><span class="p">;</span>
+<span class="w">    </span><span class="n">o</span><span class="p">.</span><span class="n">TablePrefix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"jobs_"</span><span class="p">;</span>
+<span class="p">});</span>
+</code></pre></div>
+<p>then edit the table names in the script to match (<code>jobs.jobs_consumer_messages</code>, and so on). Index names don't need to change.</p>
+<h3 id="generating-the-script-from-your-model">Generating the script from your model</h3>
+<p>To get DDL that exactly matches your mapping and EF provider, generate it rather than editing a script:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// For example in a small console app or a test that builds your DbContext</span>
+<span class="kt">var</span><span class="w"> </span><span class="n">sql</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dbContext</span><span class="p">.</span><span class="n">Database</span><span class="p">.</span><span class="n">GenerateCreateScript</span><span class="p">();</span>
+</code></pre></div>
+<p><code>GenerateCreateScript</code> includes your own tables too, so copy out the <code>CREATE TABLE</code> and <code>CREATE INDEX</code> statements for <code>consumer_messages</code>, <code>poisoned_messages</code> and <code>scheduled_messages</code>. Or use <code>dotnet ef migrations script</code> on a throwaway migrations project.</p>
+<h2 id="checking-the-schema">Checking the schema</h2>
+<p>At startup, AsyncMonolith doesn't check that the tables exist. A missing table or column shows up as an error from the first processor poll. The quickest check after applying the script is to produce a message and watch it get consumed.</p>
+<h2 id="upgrading">Upgrading</h2>
+<p>Each release says in the <a href="../../releases/">release notes</a> whether the schema changed. When it does, the release notes and this page give the change as SQL.</p>
+<h3 id="from-8x-or-10x-to-1100">From 8.x or 10.x to 11.0.0</h3>
+<p>11.0.0 adds <code>rail_id</code> and <code>last_error</code> to <code>consumer_messages</code> and <code>poisoned_messages</code>, makes <code>trace_id</code> and <code>span_id</code> nullable, and adds indexes. If you created the tables from an older script, apply the statements for your database. Skip any column that your tables already have (10.x scripts may already include <code>rail_id</code>).</p>
+<p>PostgreSQL:</p>
+<div class="highlight"><pre><span></span><code><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">consumer_messages</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">rail_id</span><span class="w"> </span><span class="nb">integer</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">last_error</span><span class="w"> </span><span class="nb">text</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
+<span class="w">    </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">trace_id</span><span class="w"> </span><span class="k">DROP</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w"> </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">span_id</span><span class="w"> </span><span class="k">DROP</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">poisoned_messages</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">rail_id</span><span class="w"> </span><span class="nb">integer</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">last_error</span><span class="w"> </span><span class="nb">text</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
+<span class="w">    </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">trace_id</span><span class="w"> </span><span class="k">DROP</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w"> </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">span_id</span><span class="w"> </span><span class="k">DROP</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="ss">"IX_consumer_messages_rail_id_available_after"</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">consumer_messages</span><span class="w"> </span><span class="p">(</span><span class="n">rail_id</span><span class="p">,</span><span class="w"> </span><span class="n">available_after</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="ss">"IX_poisoned_messages_created_at"</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">poisoned_messages</span><span class="w"> </span><span class="p">(</span><span class="n">created_at</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="ss">"IX_scheduled_messages_available_after"</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">scheduled_messages</span><span class="w"> </span><span class="p">(</span><span class="n">available_after</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="ss">"IX_scheduled_messages_tag"</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">scheduled_messages</span><span class="w"> </span><span class="p">(</span><span class="n">tag</span><span class="p">);</span>
+</code></pre></div>
+<p>SQL Server:</p>
+<div class="highlight"><pre><span></span><code><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">consumer_messages</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="n">rail_id</span><span class="w"> </span><span class="nb">INT</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">last_error</span><span class="w"> </span><span class="n">NVARCHAR</span><span class="p">(</span><span class="k">MAX</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">consumer_messages</span><span class="w"> </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">trace_id</span><span class="w"> </span><span class="n">NVARCHAR</span><span class="p">(</span><span class="mi">255</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">consumer_messages</span><span class="w"> </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">span_id</span><span class="w"> </span><span class="n">NVARCHAR</span><span class="p">(</span><span class="mi">255</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">poisoned_messages</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="n">rail_id</span><span class="w"> </span><span class="nb">INT</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">last_error</span><span class="w"> </span><span class="n">NVARCHAR</span><span class="p">(</span><span class="k">MAX</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">poisoned_messages</span><span class="w"> </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">trace_id</span><span class="w"> </span><span class="n">NVARCHAR</span><span class="p">(</span><span class="mi">255</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">poisoned_messages</span><span class="w"> </span><span class="k">ALTER</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">span_id</span><span class="w"> </span><span class="n">NVARCHAR</span><span class="p">(</span><span class="mi">255</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">IX_consumer_messages_rail_id_available_after</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">consumer_messages</span><span class="w"> </span><span class="p">(</span><span class="n">rail_id</span><span class="p">,</span><span class="w"> </span><span class="n">available_after</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">IX_poisoned_messages_created_at</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">poisoned_messages</span><span class="w"> </span><span class="p">(</span><span class="n">created_at</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">IX_scheduled_messages_available_after</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">scheduled_messages</span><span class="w"> </span><span class="p">(</span><span class="n">available_after</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">IX_scheduled_messages_tag</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">scheduled_messages</span><span class="w"> </span><span class="p">(</span><span class="n">tag</span><span class="p">);</span>
+</code></pre></div>
+<p>MySQL and MariaDB (this also widens <code>payload</code>, which older scripts declared as <code>TEXT</code>, capped at 64 KB):</p>
+<div class="highlight"><pre><span></span><code><span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">consumer_messages</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">rail_id</span><span class="w"> </span><span class="nb">INT</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">last_error</span><span class="w"> </span><span class="n">LONGTEXT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
+<span class="w">    </span><span class="k">MODIFY</span><span class="w"> </span><span class="n">trace_id</span><span class="w"> </span><span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">255</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w"> </span><span class="k">MODIFY</span><span class="w"> </span><span class="n">span_id</span><span class="w"> </span><span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">255</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w"> </span><span class="k">MODIFY</span><span class="w"> </span><span class="n">payload</span><span class="w"> </span><span class="n">LONGTEXT</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">poisoned_messages</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">rail_id</span><span class="w"> </span><span class="nb">INT</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="w"> </span><span class="k">DEFAULT</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">ADD</span><span class="w"> </span><span class="k">COLUMN</span><span class="w"> </span><span class="n">last_error</span><span class="w"> </span><span class="n">LONGTEXT</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span>
+<span class="w">    </span><span class="k">MODIFY</span><span class="w"> </span><span class="n">trace_id</span><span class="w"> </span><span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">255</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w"> </span><span class="k">MODIFY</span><span class="w"> </span><span class="n">span_id</span><span class="w"> </span><span class="nb">VARCHAR</span><span class="p">(</span><span class="mi">255</span><span class="p">)</span><span class="w"> </span><span class="k">NULL</span><span class="p">,</span><span class="w"> </span><span class="k">MODIFY</span><span class="w"> </span><span class="n">payload</span><span class="w"> </span><span class="n">LONGTEXT</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">ALTER</span><span class="w"> </span><span class="k">TABLE</span><span class="w"> </span><span class="n">scheduled_messages</span><span class="w"> </span><span class="k">MODIFY</span><span class="w"> </span><span class="n">payload</span><span class="w"> </span><span class="n">LONGTEXT</span><span class="w"> </span><span class="k">NOT</span><span class="w"> </span><span class="k">NULL</span><span class="p">;</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">IX_consumer_messages_rail_id_available_after</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">consumer_messages</span><span class="w"> </span><span class="p">(</span><span class="n">rail_id</span><span class="p">,</span><span class="w"> </span><span class="n">available_after</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">IX_poisoned_messages_created_at</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">poisoned_messages</span><span class="w"> </span><span class="p">(</span><span class="n">created_at</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">IX_scheduled_messages_available_after</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">scheduled_messages</span><span class="w"> </span><span class="p">(</span><span class="n">available_after</span><span class="p">);</span>
+<span class="k">CREATE</span><span class="w"> </span><span class="k">INDEX</span><span class="w"> </span><span class="n">IX_scheduled_messages_tag</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">scheduled_messages</span><span class="w"> </span><span class="p">(</span><span class="n">tag</span><span class="p">);</span>
+</code></pre></div>
+<p>Older scripts also created an example table, <code>submitted_values</code>, which AsyncMonolith doesn't use. You can drop it if nothing of yours uses it.</p>
+<p>Run the upgrade while the app is stopped, or before deploying the new version: 11.0.0 reads and writes the new columns.</p>
+              
+            </div>
+          </div><footer>
+    <div class="rst-footer-buttons" role="navigation" aria-label="Footer Navigation">
+        <a href="../opentelemetry/" class="btn btn-neutral float-left" title="Opentelemetry"><span class="icon icon-circle-arrow-left"></span> Previous</a>
+        <a href="../migrating/" class="btn btn-neutral float-right" title="Migrating to or from MassTransit / Hangfire">Next <span class="icon icon-circle-arrow-right"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <!-- Copyright etc -->
+  </div>
+
+  Built with <a href="https://www.mkdocs.org/">MkDocs</a> using a <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a> provided by <a href="https://readthedocs.org">Read the Docs</a>.
+</footer>
+          
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <div class="rst-versions" role="note" aria-label="Versions">
+  <span class="rst-current-version" data-toggle="rst-current-version">
+    
+        <span>
+          <a href="https://github.com/Timmoth/AsyncMonolith/" class="fa fa-github" style="color: #fcfcfc"> GitHub</a>
+        </span>
+    
+    
+      <span><a href="../opentelemetry/" style="color: #fcfcfc">&laquo; Previous</a></span>
+    
+    
+      <span><a href="../migrating/" style="color: #fcfcfc">Next &raquo;</a></span>
+    
+  </span>
+</div>
+    <script src="../../js/jquery-3.6.0.min.js"></script>
+    <script>var base_url = "../..";</script>
+    <script src="../../js/theme_extra.js"></script>
+    <script src="../../js/theme.js"></script>
+      <script src="../../search/main.js"></script>
+    <script>
+        jQuery(function () {
+            SphinxRtdTheme.Navigation.enable(true);
+        });
+    </script>
+
+</body>
+</html>
