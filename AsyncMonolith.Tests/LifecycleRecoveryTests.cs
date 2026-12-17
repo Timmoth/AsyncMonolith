@@ -85,6 +85,7 @@ public class LifecycleRecoveryTests
             (await worker.Store.Complete(first, false, Ct, "stale")).ShouldBe(MessageOutcome.LeaseLost);
             var held = (await restarted.ConsumerMessages()).ShouldHaveSingleItem();
             held.AvailableAfter.ShouldBe(second.Message.AvailableAfter);
+            held.Attempts.ShouldBe(second.Message.Attempts);
             held.Payload.ShouldBe(first.Message.Payload);
             await ApplyEffect(restarted, second.Message.Id);
             (await worker.Store.Complete(second, true, Ct)).ShouldBe(MessageOutcome.Consumed);
@@ -109,7 +110,11 @@ public class LifecycleRecoveryTests
         await host.Query(db => db.Database.ExecuteSqlRawAsync(
             "CREATE TRIGGER refuse_poison BEFORE INSERT ON poisoned_messages BEGIN SELECT RAISE(ABORT, 'test failure'); END", Ct));
         await Should.ThrowAsync<DbUpdateException>(() => worker.Store.Complete(claim, false, Ct));
-        (await host.ConsumerMessages()).ShouldHaveSingleItem().Id.ShouldBe(claim.Message.Id);
+        var pending = (await host.ConsumerMessages()).ShouldHaveSingleItem();
+        pending.Id.ShouldBe(claim.Message.Id);
+        pending.Attempts.ShouldBe(1);
+        pending.AvailableAfter.ShouldBe(claim.Message.AvailableAfter);
+        pending.LastError.ShouldBeNull();
         (await host.PoisonedMessages()).ShouldBeEmpty();
         await host.Query(db => db.Database.ExecuteSqlRawAsync("DROP TRIGGER refuse_poison", Ct));
         host.Time.SetUtcNow(DateTimeOffset.FromUnixTimeSeconds(claim.Message.AvailableAfter));
