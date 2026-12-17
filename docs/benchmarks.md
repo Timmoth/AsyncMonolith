@@ -12,10 +12,10 @@ Each runs against a temporary SQLite file. Set `ASYNCMONOLITH_BENCHMARK_POSTGRES
 ## Running
 
 ```bash
-dotnet run -c Release --project AsyncMonolith.Benchmarks -- --filter '*'
+dotnet run -c Release --project AsyncMonolith.Benchmarks -- --inProcess --filter '*'
 ```
 
-Run one class with `--filter '*ConsumerBenchmarks*'`, or check everything works quickly with `--job Dry`. Results are written to `BenchmarkDotNet.Artifacts`.
+Keep `--inProcess` with BenchmarkDotNet 0.15.8 on .NET 11. Its out-of-process runner cannot identify that runtime. Run one class with `--filter '*ConsumerBenchmarks*'`, or check everything works quickly with `--job Dry`. Results are written to `BenchmarkDotNet.Artifacts`.
 
 ## Comparing a change
 

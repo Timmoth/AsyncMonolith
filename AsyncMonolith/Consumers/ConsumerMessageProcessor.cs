@@ -147,46 +147,40 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
             return 0;
         }
 
-        var tasks = new List<Task<List<bool>>>();
-        foreach (var consumerMessageGroup in messages.GroupBy(m => m.Message.ConsumerType))
+        var tasks = new List<Task<int>>();
+        foreach (var group in messages.GroupBy(m => m.Message.ConsumerType))
         {
-            var group = consumerMessageGroup.ToList();
-            var executionMode = _consumerRegistry.ResolveConsumerExecutionMode(consumerMessageGroup.Key);
+            var executionMode = _consumerRegistry.ResolveConsumerExecutionMode(group.Key);
+            tasks.Add(executionMode == ConsumerExecutionMode.Parallel
+                ? ProcessParallel(group, cancellationToken)
+                : Task.Run(() => ProcessSequential(group, cancellationToken), CancellationToken.None));
+        }
 
-            if (executionMode == ConsumerExecutionMode.Parallel)
+        return (await Task.WhenAll(tasks)).Sum();
+    }
+
+    private async Task<int> ProcessSequential(IEnumerable<ClaimedMessage> group, CancellationToken cancellationToken)
+    {
+        var consumed = 0;
+        var first = true;
+        foreach (var claim in group)
+        {
+            // Renew queued leases before starting. During shutdown ProcessAndComplete releases the claims.
+            var renewLease = !first && !cancellationToken.IsCancellationRequested;
+            first = false;
+            if (renewLease && !await Store.RenewLease(claim, CancellationToken.None))
             {
-                // Parallel: all messages in the group are processed concurrently. Awaited rather than continued
-                // with the stopping token, so the batch never finishes while one of its consumers is still running.
-                tasks.Add(ProcessParallel(group, cancellationToken));
+                RecordOutcome(claim, MessageOutcome.LeaseLost, TimeSpan.Zero);
+                continue;
             }
-            else
+
+            if (await ProcessAndComplete(claim, cancellationToken))
             {
-                // Sequential: one message at a time in order. Each message's lease is renewed just before it
-                // starts, so a message queued behind slow ones still has its full timeout once it runs.
-                tasks.Add(Task.Run(async () =>
-                {
-                    var results = new List<bool>();
-                    for (var i = 0; i < group.Count; i++)
-                    {
-                        // Once stopping, the rest are released by ProcessAndComplete, so there's nothing to renew.
-                        if (i > 0 && !cancellationToken.IsCancellationRequested &&
-                            !await Store.RenewLease(group[i], CancellationToken.None))
-                        {
-                            // Another processor claimed it after its lease ran out: it is that processor's now.
-                            RecordOutcome(group[i], MessageOutcome.LeaseLost, TimeSpan.Zero);
-                            results.Add(false);
-                            continue;
-                        }
-
-                        results.Add(await ProcessAndComplete(group[i], cancellationToken));
-                    }
-
-                    return results;
-                }, CancellationToken.None));
+                consumed++;
             }
         }
 
-        return (await Task.WhenAll(tasks)).SelectMany(r => r).Count(success => success);
+        return consumed;
     }
 
     /// <summary>
@@ -208,8 +202,8 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
         return claims;
     }
 
-    private async Task<List<bool>> ProcessParallel(List<ClaimedMessage> group, CancellationToken cancellationToken) =>
-        (await Task.WhenAll(group.Select(m => ProcessAndComplete(m, cancellationToken)))).ToList();
+    private async Task<int> ProcessParallel(IEnumerable<ClaimedMessage> group, CancellationToken cancellationToken) =>
+        (await Task.WhenAll(group.Select(m => ProcessAndComplete(m, cancellationToken)))).Count(consumed => consumed);
 
     private async Task<bool> ProcessAndComplete(ClaimedMessage claimed, CancellationToken cancellationToken)
     {
@@ -255,8 +249,6 @@ internal sealed class ConsumerMessageProcessor<T> : BackgroundService where T : 
     {
         if (outcome == MessageOutcome.LeaseLost)
         {
-            // Leases are times from this instance's clock: a lease lost to another instance usually means the
-            // consumer outran its timeout, or the instances' clocks disagree.
             _logger.LeaseLost(claimed.Message.ConsumerType, claimed.Message.Id);
         }
 

@@ -2,6 +2,7 @@ Make sure to check this table before updating the nuget package in your solution
 
 | Version | Description                                | Migration Required |
 |---------|--------------------------------------------|--------------------|
+| 11.4.0  | .NET 11, optional database clock, worker reliability and allocation improvements | No |
 | 11.3.0  | Fix intermittent shutdown exception (see below) | No |
 | 11.2.0  | Error redaction, abandoned consumer limit, safe rail changes (see below) | No |
 | 11.1.0  | Oracle support, safer shutdown and multi-instance fixes (see below) | No |
@@ -17,6 +18,16 @@ Make sure to check this table before updating the nuget package in your solution
 
 ***If you're not using EF migrations, see [Managing the schema without EF migrations](guides/schema-without-migrations.md), which includes the SQL to upgrade to 11.0.0.***
 
+
+## 11.4.0
+
+AsyncMonolith and AsyncMonolith.TestHelpers now ship .NET 11 and .NET 10 assets. The repository builds with the .NET 11 SDK. EF Core and the database providers stay on version 10 to retain support for MySQL and MariaDB through `MySql.EntityFrameworkCore`. No database migration is required.
+
+- Set `UseDatabaseClock` to use database UTC for worker leases, retry deadlines and recurring schedules. See [Shared worker clock](warnings.md#shared-worker-clock) before enabling this across instances.
+- Consumers that block before their first await now time out under the same supervision as asynchronous consumers. Timeout and cancellation traces respect error redaction.
+- Updating an existing schedule works with no-tracking contexts. Repeated calls to `EnsureSchedule` in one unit of work reuse the pending row.
+- Consumer processors share the same claim and lease-guarded persistence code. Batch processing allocates fewer temporary lists. Recovery tests cover stale claims, restart and poison insert rollback.
+- See [Delivery guarantees](guides/delivery-guarantees.md) for ordering, acknowledgement and idempotent replay.
 
 ## 11.3.0
 

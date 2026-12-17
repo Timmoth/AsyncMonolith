@@ -7,6 +7,8 @@ Background messaging and scheduling for .NET monoliths, using the database you a
 - **Schedules**: recurring messages from cron expressions in any time zone.
 - **Safe with several app instances**, with metrics on the `async_monolith` meter.
 
+Supports .NET 10 and .NET 11 with EF Core 10 providers.
+
 ## Databases
 
 One package works with any EF Core provider and picks its queries from the one you use:
@@ -16,6 +18,7 @@ One package works with any EF Core provider and picks its queries from the one y
 | PostgreSQL (`Npgsql.EntityFrameworkCore.PostgreSQL`) | `FOR UPDATE SKIP LOCKED` |
 | SQL Server (`Microsoft.EntityFrameworkCore.SqlServer`) | `UPDLOCK, READPAST` |
 | MySQL / MariaDB (`MySql.EntityFrameworkCore`) | `FOR UPDATE SKIP LOCKED` |
+| Oracle (`Oracle.EntityFrameworkCore`) | `FOR UPDATE SKIP LOCKED` |
 | Anything else, such as SQLite | None: fine for a single instance |
 
 `AsyncMonolith.TestHelpers` adds fakes and helpers for testing consumers with xunit v3.

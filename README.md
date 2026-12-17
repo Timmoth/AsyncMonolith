@@ -3,6 +3,8 @@
 
 AsyncMonolith is a lightweight library that facilitates simple, durable and asynchronous messaging in dotnet apps.
 
+AsyncMonolith 11.4 supports .NET 10 and .NET 11 with EF Core 10 providers. Building and testing this repository requires the .NET 11 SDK.
+
 ### Overview:
 - Speed up your API by offloading tasks to a background worker.
 - Distribute workload amongst multiple app instances.
