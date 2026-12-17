@@ -1,6 +1,6 @@
 ## AsyncMonolith.Tests
 
-Run `dotnet test --project AsyncMonolith.Tests` during development. The default run includes in-process SQLite tests and needs no Docker. xUnit reports the Docker cases as skipped.
+Install the .NET 11 SDK specified in `global.json`. Run `dotnet test --project AsyncMonolith.Tests` during development. The default run includes in-process SQLite tests and needs no Docker. xUnit reports the Docker cases as skipped.
 
 | What to run | Command |
 | --- | --- |

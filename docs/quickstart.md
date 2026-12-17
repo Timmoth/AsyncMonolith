@@ -1,6 +1,6 @@
 [For a more detailed example look at the Demo project](https://github.com/Timmoth/AsyncMonolith/tree/main/Demo)
 
-Install the nuget package to support your database
+Use .NET 10 or .NET 11 and install AsyncMonolith alongside the EF Core 10 provider for your database.
 
 [![NuGet](https://img.shields.io/nuget/v/AsyncMonolith?label=AsyncMonolith)](https://www.nuget.org/packages/AsyncMonolith)
 
