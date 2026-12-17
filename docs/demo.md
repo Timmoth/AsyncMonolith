@@ -13,7 +13,7 @@ The demo app is in [`Example`](https://github.com/Timmoth/AsyncMonolith/tree/mai
 
 The consumers also show:
 
-- **Idempotency.** Delivery is at least once. `SendOrderConfirmation` and `SendReceipt` record each email in `sent_emails` under a key, and `RequestShipment` stores the warehouse's shipment reference, so a retried message doesn't repeat the work.
+- **Idempotency.** A delivery can be retried. See [Delivery guarantees](guides/delivery-guarantees.md). `SendOrderConfirmation` and `SendReceipt` record each email in `sent_emails` under a key, and `RequestShipment` stores the warehouse's shipment reference, so a retried message doesn't repeat the work.
 - **Payloads carry ids, not data.** Consumers load the order when they run, so they act on its current state.
 - **Slow external calls.** `RequestShipment` has a 30-second `[ConsumerTimeout]`, passes its `CancellationToken` on, allows 3 `[ConsumerAttempts]`, and runs on its own `[ConsumerRailId(1)]` so it doesn't hold up the emails.
 

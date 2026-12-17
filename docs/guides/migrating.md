@@ -34,7 +34,7 @@ If you outgrow AsyncMonolith, the usual reason is that consumers need to run in 
 
 Some differences to keep in mind:
 
-- **Delivery.** All three deliver at least once. Make consumers idempotent whichever you use.
+- **Delivery.** All three can retry work. Make consumers idempotent whichever you use. See [Delivery guarantees](delivery-guarantees.md) for AsyncMonolith’s retry and recovery rules.
 - **Transactions.** AsyncMonolith writes messages through your `DbContext`, so they commit or roll back with your data. MassTransit gets the same guarantee only with its EF Core outbox. Hangfire stores jobs through its own storage connection, so a job can be enqueued even if your transaction rolls back, unless you enqueue after committing.
 - **Fan-out.** AsyncMonolith writes one row per consumer when you produce, so every consumer of a payload gets its own copy and retries independently. MassTransit does the same through the broker. Hangfire has no fan-out: one enqueue is one job.
 

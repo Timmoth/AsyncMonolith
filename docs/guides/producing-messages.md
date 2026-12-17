@@ -5,7 +5,7 @@ To produce messages in dotnet apps using [AsyncMonolith](https://github.com/timm
 public class OrderCancelled : IConsumerPayload
 {
   [JsonPropertyName("order_id")]
-  public string OrderId { get; set; }
+  public required string OrderId { get; set; }
 
   [JsonPropertyName("cancelled_at")]
   public DateTimeOffset CancelledAt { get; set; }
@@ -28,7 +28,7 @@ You can produce messages to be consumed immediately like this:
     await _producerService.Produce(new OrderCancelled()
     {
       OrderId = order.Id,
-      CancelledAt = _timeProvider.UtcNow()
+      CancelledAt = _timeProvider.GetUtcNow()
     });
 
     // Save changes
@@ -46,7 +46,7 @@ You can produce messages to be consumed after a delay by passing a `TimeSpan`, o
     await _producerService.Produce(new OrderCancelled()
     {
       OrderId = order.Id,
-      CancelledAt = _timeProvider.UtcNow()
+      CancelledAt = _timeProvider.GetUtcNow()
     }, TimeSpan.FromSeconds(60));
 
     // Save changes
@@ -54,7 +54,7 @@ You can produce messages to be consumed after a delay by passing a `TimeSpan`, o
 ```
 
 ## Deduplicated messages
-Deduplicated messages are useful when you may emit the same message multiple times but only require it to be processed once for a given time period. For instance you may want to aggregate page views no more frequently then once every 10 seconds, you could schedule a reccuring message for this, but it may be wasteful if you anticipate pages go without views for extended periods of time.
+A deduplication key coalesces pending deliveries for the same consumer. For example, queue a page-view aggregate when the first view arrives, delay it for ten seconds, and let later views reuse that pending delivery. The handler can still be retried. See [Delivery guarantees](delivery-guarantees.md).
 
 ```csharp
 
